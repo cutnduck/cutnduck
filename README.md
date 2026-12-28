@@ -13,6 +13,14 @@ It is made for people who want a finished piece, not an audio workstation, and r
 
 It is used on Windows 11 and developed on Linux.
 
+## Background
+
+Cut'n'Duck began at a local radio station. The people there are not sound engineers: they record a voice, cut out the mistakes, put music under it and need the result on air soon. Big audio programs can do all that, but they take time to learn, and the same few steps have to be repeated by hand every day. The aim was a program as simple as a toaster: it does this one job, on the laptops already there, without an account or the internet.
+
+### Written by prompting
+
+All of the code, the texts and these guides were written by an AI model (Claude, in Claude Code) from a person's instructions. The person decided what the program should do and how it should behave, and tried it on real recordings and computers; the AI wrote the code and its automated tests. We say so openly, so that you can judge for yourself how far to trust it. Bug reports and corrections are welcome, whoever or whatever writes them.
+
 ## Installing
 
 - **Windows 11:** run the installer. It is not signed, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*.
