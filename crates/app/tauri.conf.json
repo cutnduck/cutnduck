@@ -1,0 +1,65 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "CutnDuck",
+  "version": "0.1.1",
+  "identifier": "io.github.cutnduck.cutnduck",
+  "build": {
+    "frontendDist": "../../ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Cut'n'Duck",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1000,
+        "minHeight": 640,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "csp": null
+    },
+    "withGlobalTauri": true
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "Cut'n'Duck authors",
+    "copyright": "Copyright © 2026 Cut'n'Duck authors",
+    "category": "Music",
+    "shortDescription": "Edytor głosu i mikser z przyciszaniem muzyki",
+    "longDescription": "Cut'n'Duck: edycja nagrań głosu (wycinanie, normalizacja, kompresja) i miks z muzyką przyciszaną pod głosem, z eksportem do MP3.",
+    "icon": [
+      "icons/icon.png",
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "English",
+          "Polish"
+        ],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "windows/hooks.nsh"
+      },
+      "webviewInstallMode": {
+        "type": "embedBootstrapper",
+        "silent": true
+      }
+    },
+    "resources": {
+      "../../COPYING": "COPYING.txt",
+      "../../COPYING.LESSER": "COPYING.LESSER.txt",
+      "../../ui/licenses.txt": "THIRD-PARTY-LICENSES.txt"
+    }
+  }
+}

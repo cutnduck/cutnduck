@@ -1,0 +1,55 @@
+# Cut'n'Duck
+
+A voice editor and mixer for radio. Record or open a voice, clean it up, cut it and even out its loudness, then mix it with music that turns itself down (*ducks*) while someone speaks.
+
+It is made for people who want a finished piece, not an audio workstation, and runs on ordinary office laptops.
+
+- **Voice editor:** cutting, shortening pauses, noise reduction, normalization to a peak or to a loudness (EBU R128), compressor, recording with pauses and retakes.
+- **Mix:** up to 10 tracks, automatic ducking, split and looped clips, favourites for jingles and music beds.
+- **Transcription:** the speech in a recording as text, in Polish, English and 27 other languages.
+- **Offline:** nothing leaves the computer. The internet is needed once, to download the speech recognition model, if you use transcription.
+- **Safe:** original files are never changed, and unfinished work comes back after a crash.
+- **In English and Polish**, chosen in the settings.
+
+It is used on Windows 11 and developed on Linux.
+
+## Guides
+
+| | English | Polish |
+|---|---|---|
+| Using the program | [user-guide.md](docs/user-guide.md) | [poradnik.md](docs/poradnik.md) |
+| A transcription server for the local network (optional) | [transcription-server.md](docs/transcription-server.md) | [serwer-transkrypcji.md](docs/serwer-transkrypcji.md) |
+| Building the Windows installer | [building-windows.md](docs/building-windows.md) | – |
+
+## Translating
+
+Every text of the program is in one file for each language, and most of the work needs no programming: [how to translate](lang/README.md).
+
+## Code
+
+| Folder | What is in it |
+|---|---|
+| `crates/engine` | the audio engine (Rust): storage, editing, effects, mixing, playback, recording, export |
+| `crates/app` | the desktop app (Rust, [Tauri 2](https://tauri.app)) |
+| `ui` | the interface: one HTML page, without a build step |
+| `lang` | the texts, one file for each language |
+
+To run it from the source you need Rust, CMake, clang and [what Tauri needs on your system](https://tauri.app/start/prerequisites/):
+
+```bash
+cargo run -p cutnduck
+```
+
+The tests of the engine and of the texts:
+
+```bash
+cargo test -p cutnduck-engine
+```
+
+## Licence
+
+Copyright © 2026 Cut'n'Duck authors
+
+Cut'n'Duck is free software: you can use it, share it and change it under the terms of the GNU Lesser General Public License, version 3 or (at your option) any later version. It comes without any warranty. The full text is in [COPYING.LESSER](COPYING.LESSER), which adds permissions to the GNU General Public License in [COPYING](COPYING).
+
+The libraries it uses have their own licences, listed in [ui/licenses.txt](ui/licenses.txt) and in the program under **Settings → Library licences…**. The speech recognition models are not part of the program; it downloads them when you ask for transcription.

@@ -1,0 +1,109 @@
+# Builds the Windows installer (NSIS, English and Polish, installs for the current user).
+# Start it by hand from the Actions tab ("Run workflow"), or push a version tag (v0.1.0).
+# The installer is attached to the run as "CutnDuck-windows"; for a tag also to a draft release.
+# tools/build-windows.ps1 builds it on your own computer with the same settings: keep them in step.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      # speech recognition (whisper.cpp) is built with CMake, and its Rust bindings are made
+      # with libclang: both come with the runner. (The bindings bundled with whisper-rs were
+      # made on Linux and do not fit Windows.)
+      LIBCLANG_PATH: C:\Program Files\LLVM\bin
+      # whisper.cpp's processor code: for AVX2 (every processor Windows 11 supports at the
+      # station has it), not for whatever the build machine has. Built "native", a build on a
+      # machine with AVX-512 would crash on the laptops.
+      GGML_NATIVE: "OFF"
+      GGML_AVX: "ON"
+      GGML_AVX2: "ON"
+      GGML_FMA: "ON"
+      GGML_F16C: "ON"
+      # ... and compiled with clang (clang-cl), not Microsoft's compiler: built with that, the
+      # speech recognition ran 12 times slower than the same code built with clang (i5-1335U,
+      # 76 s for a 30 s window, against 6 s on Linux). llama.cpp builds its Windows releases with
+      # clang for the same reason. whisper-rs-sys passes CMAKE_* to whisper.cpp's CMake; Ninja,
+      # because the Visual Studio generator always uses Microsoft's compiler.
+      # (CMAKE_C_COMPILER and CMAKE_CXX_COMPILER: Visual Studio's own clang-cl, found below)
+      CMAKE_GENERATOR: Ninja
+      # clang-cl's /arch:AVX2 turns on AVX2 only; ggml also uses FMA and F16C under it. These
+      # replace CMake's defaults, so those come first (/EHsc: C++ exceptions, which ggml uses)
+      CMAKE_C_FLAGS: /DWIN32 /D_WINDOWS -mavx2 -mfma -mf16c
+      CMAKE_CXX_FLAGS: /DWIN32 /D_WINDOWS /EHsc /GR -mavx2 -mfma -mf16c
+    steps:
+      # the repository uses SHA-256 commit ids, which actions/checkout cannot fetch;
+      # git itself can (with the run's own token)
+      - name: Check out
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" \
+            clone --depth 1 --branch "${{ github.ref_name }}" \
+            "https://github.com/${{ github.repository }}.git" .
+          git log --oneline -1
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # whisper-rs-sys does not rebuild whisper.cpp when the GGML_* or CMAKE_* settings
+          # above change, and the cache would keep the old build: change this key with them
+          key: windows-clang-1
+
+      # the Microsoft build tools on PATH (link, lib, the Windows SDK), which Ninja needs
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      # Visual Studio's own clang-cl, which fits its C++ library (the separately installed
+      # LLVM can be too old for it: "STL1000: Unexpected compiler version")
+      - name: Find Visual Studio's clang
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $cl = Join-Path $vs 'VC\Tools\Llvm\x64\bin\clang-cl.exe'
+          if (-not (Test-Path $cl)) { throw "no clang-cl in Visual Studio: $cl" }
+          & $cl --version
+          $cl = $cl -replace '\\', '/'
+          "CMAKE_C_COMPILER=$cl" >> $env:GITHUB_ENV
+          "CMAKE_CXX_COMPILER=$cl" >> $env:GITHUB_ENV
+
+      - name: Install the Tauri command-line tool
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: List the licenses of the libraries
+        shell: bash
+        run: |
+          python tools/licenses.py
+          git diff --quiet -- ui/licenses.txt || echo "::warning::ui/licenses.txt was out of date (the installer has the current list): run tools/licenses.py and commit it"
+
+      - name: Test the engine
+        run: cargo test -p cutnduck-engine
+
+      - name: Build the installer
+        working-directory: crates/app
+        run: cargo tauri build --bundles nsis
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CutnDuck-windows
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+      - name: Draft release (version tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: target/release/bundle/nsis/*.exe

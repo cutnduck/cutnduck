@@ -1,0 +1,33 @@
+[package]
+name = "cutnduck-engine"
+version = "0.1.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+cpal = "0.18.2"
+dirs = "7.0.0"
+ebur128 = "0.1.11"
+mp3lame-encoder = "0.3.0"
+nnnoiseless = { version = "0.5.2", default-features = false }
+rtrb = "0.4.1"
+rubato = "5.1.1"
+sha2 = "0.11.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+symphonia = { version = "0.6.1", features = ["all"] }
+thiserror = "2.0.21"
+# downloads the speech models; TLS through ring (aws-lc, ureq's default, needs more to build)
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+whisper-rs = { version = "0.16.0", features = ["log_backend"] }
+log = "0.4"
+
+[dev-dependencies]
+hound = "3.5.1"
+tempfile = "3.27.0"
+
+[target.'cfg(windows)'.dependencies]
+# processor core types and power throttling, for transcription (see transcribe.rs)
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_SystemInformation"] }

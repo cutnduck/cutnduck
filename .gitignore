@@ -1,0 +1,5 @@
+/target
+/crates/app/gen
+/test-sounds
+.idea/
+.claude/

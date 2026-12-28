@@ -1,0 +1,14 @@
+[package]
+name = "cutnduck-cli"
+version = "0.1.1"
+description = "Command-line tool for trying the Cut'n'Duck audio engine on real files"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "cutnduck-cli"
+path = "src/main.rs"
+
+[dependencies]
+cutnduck-engine = { path = "../engine" }
