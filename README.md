@@ -13,6 +13,17 @@ It is made for people who want a finished piece, not an audio workstation, and r
 
 It is used on Windows 11 and developed on Linux.
 
+## Installing
+
+- **Windows 11:** run the installer. It is not signed, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*.
+- **Linux (experimental):** a `.deb` package for Ubuntu 22.04, Debian 12 and newer, and systems based on them, on 64-bit Intel and AMD computers. Install it with
+
+  ```bash
+  sudo apt install ./cutnduck_*_amd64.deb
+  ```
+
+Transcription on the computer itself needs a processor with AVX2 (most made since about 2015); the rest works without it.
+
 ## Guides
 
 | | English | Polish |

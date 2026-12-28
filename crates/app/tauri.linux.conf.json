@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "cutnduck",
+  "bundle": {
+    "targets": [
+      "deb"
+    ],
+    "shortDescription": "Voice editor and mixer for radio, with self-ducking music",
+    "longDescription": "Record or open a voice, clean it up, cut it and even out its loudness,\nthen mix it with music that turns itself down while someone speaks.\nWorks offline, in English and Polish.",
+    "linux": {
+      "deb": {
+        "section": "sound",
+        "depends": [
+          "libasound2t64 | libasound2",
+          "libstdc++6"
+        ],
+        "desktopTemplate": "linux/cutnduck.desktop"
+      }
+    }
+  }
+}

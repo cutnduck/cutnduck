@@ -2,12 +2,14 @@
 """Writes ui/licenses.txt: the licenses of the libraries built into the Cut'n'Duck app.
 
 The list covers what ends up in the program (normal dependencies of the app, not build
-tools or macros), for the Windows build. Each library's own license files are copied from
+tools or macros), for the Windows build unless another target is named. Each library's own license files are copied from
 its package; identical texts are printed once, with every library that uses them.
 
 Run it after changing dependencies (the Windows workflow runs it before every build):
 
-    python3 tools/licenses.py
+    python3 tools/licenses.py [x86_64-unknown-linux-gnu]
+
+The list in the repository is the one for Windows; the Linux workflow makes its own.
 """
 
 import hashlib
@@ -19,7 +21,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "ui" / "licenses.txt"
 APP = "cutnduck"
-TARGET = "x86_64-pc-windows-msvc"
+TARGET = sys.argv[1] if len(sys.argv) > 1 else "x86_64-pc-windows-msvc"
 NAMES = ("license", "licence", "copying", "notice", "copyright", "unlicense")
 
 
@@ -138,7 +140,8 @@ def main():
     )
     if lame:
         out.append(LAME.format(ver=lame["version"]) + "\n")
-    out.append(WEBVIEW + "\n")
+    if "windows" in TARGET:
+        out.append(WEBVIEW + "\n")
     wsys = next((p for p in pkgs if p["name"] == "whisper-rs-sys"), None)
     if wsys:
         lic = pathlib.Path(wsys["manifest_path"]).parent / "whisper.cpp" / "LICENSE"

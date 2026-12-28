@@ -185,7 +185,7 @@ fn level(pcm: &mut [f32]) {
     }
 }
 
-/// Whether this processor has what the Windows build of whisper.cpp is made for (AVX2, FMA,
+/// Whether this processor has what the released builds of whisper.cpp are made for (AVX2, FMA,
 /// F16C; see .github/workflows/windows.yml). Without them it would stop with "illegal
 /// instruction".
 pub fn cpu_ok() -> bool {

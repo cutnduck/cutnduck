@@ -9,7 +9,7 @@ fn main() {
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|| "unknown".into());
     let dirty = std::process::Command::new("git")
-        // the Windows build rewrites the licence list (its libraries differ): not a change
+        // the workflows rewrite the licence list (its libraries differ between systems): not a change
         .args([
             "status",
             "--porcelain",
