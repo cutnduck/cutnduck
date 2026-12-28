@@ -13,6 +13,8 @@ It is made for people who want a finished piece, not an audio workstation, and r
 
 It is used on Windows 11 and developed on Linux.
 
+**Do you use Cut'n'Duck?** The program reports nothing back, so we only know if you tell us: [open an issue](../../issues/new) and say what you use it for and what is missing. Problems and ideas are welcome there too, in English or Polish.
+
 ## Background
 
 Cut'n'Duck began at a local radio station. The people there are not sound engineers: they record a voice, cut out the mistakes, put music under it and need the result on air soon. Big audio programs can do all that, but they take time to learn, and the same few steps have to be repeated by hand every day. The aim was a program as simple as a toaster: it does this one job, on the laptops already there, without an account or the internet.
