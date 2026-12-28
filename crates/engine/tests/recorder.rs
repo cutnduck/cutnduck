@@ -56,22 +56,19 @@ fn records_the_chosen_channel_from_the_start_on_and_reports_blocks_as_it_goes() 
     assert!(rec.is_recording());
     let start = f;
     let total = BLOCK_FRAMES * 2 + 33_333;
-    let mut seen_pieces = 0;
     while f < start + total {
         let n = chunk.min(start + total - f);
         cap.process(&device_audio(f, n, 4));
         f += n;
-        std::thread::sleep(Duration::from_millis(3));
-        seen_pieces = seen_pieces.max(rec.pieces().len());
+        // each full block is known while recording goes on (for crash recovery); the writer
+        // saves it in the background, which can take a while on a busy computer (CI)
+        let full = (f - start) / BLOCK_FRAMES;
+        let t = std::time::Instant::now();
+        while rec.pieces().len() < full && t.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(rec.pieces().len(), full, "full blocks so far");
     }
-    // the full blocks are known while recording goes on (for crash recovery); the writer saves
-    // them in the background, which can take a while on a busy computer (CI)
-    let until = std::time::Instant::now() + Duration::from_secs(10);
-    while rec.pieces().len() < 2 && std::time::Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert_eq!(rec.pieces().len(), 2, "two full blocks so far");
-    assert!(seen_pieces >= 1);
     let so_far = rec.so_far();
     let seq = rec.stop().unwrap();
     assert!(!rec.is_recording());
