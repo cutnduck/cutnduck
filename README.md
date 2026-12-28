@@ -13,7 +13,7 @@ It is made for people who want a finished piece, not an audio workstation, and r
 
 It is used on Windows 11 and developed on Linux.
 
-**Do you use Cut'n'Duck?** The program reports nothing back, so we only know if you tell us: [open an issue](../../issues/new) and say what you use it for and what is missing. Problems and ideas are welcome there too, in English or Polish.
+**Do you use Cut'n'Duck?** The program reports nothing back, so we only know if you tell us: [open an issue](../../issues/new) or write to [cutnduck@interia.eu](mailto:cutnduck@interia.eu), and say what you use it for and what is missing. Problems and ideas are welcome too, in English or Polish. Issues are public, so send anything private, such as a problem report or a recording, by email.
 
 ## Background
 
