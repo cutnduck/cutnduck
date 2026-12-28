@@ -64,6 +64,8 @@ fn used() -> BTreeSet<String> {
     let mut out: BTreeSet<String> = keys.into_iter().map(String::from).collect();
     for f in std::fs::read_dir(root().join("crates/app/src")).unwrap() {
         let code = std::fs::read_to_string(f.unwrap().path()).unwrap();
+        // git on Windows may check the files out with \r\n
+        let code = code.replace('\r', "");
         let code = code.split("#[cfg(test)]\nmod").next().unwrap();
         // the call may be split over lines
         let code: String = code.split_whitespace().collect();
