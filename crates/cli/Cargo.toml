@@ -1,6 +1,6 @@
 [package]
 name = "cutnduck-cli"
-version = "0.1.1"
+version = "0.2.0"
 description = "Command-line tool for trying the Cut'n'Duck audio engine on real files"
 edition.workspace = true
 license.workspace = true

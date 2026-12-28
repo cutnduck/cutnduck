@@ -7,7 +7,7 @@ It is made for people who want a finished piece, not an audio workstation, and r
 - **Voice editor:** cutting, shortening pauses, noise reduction, normalization to a peak or to a loudness (EBU R128), compressor, recording with pauses and retakes.
 - **Mix:** up to 10 tracks, automatic ducking, split and looped clips, favourites for jingles and music beds.
 - **Transcription:** the speech in a recording as text, in Polish, English and 27 other languages.
-- **Offline:** nothing leaves the computer. The internet is needed once, to download the speech recognition model, if you use transcription.
+- **Offline:** your recordings stay on your computer, unless you set up a transcription server on your own network. The internet is needed once, to download the speech recognition model, if you use transcription.
 - **Safe:** original files are never changed, and unfinished work comes back after a crash.
 - **In English and Polish**, chosen in the settings.
 
@@ -22,6 +22,8 @@ Cut'n'Duck began at a local radio station. The people there are not sound engine
 All of the code, the texts and these guides were written by an AI model (Claude, in Claude Code) from a person's instructions. The person decided what the program should do and how it should behave, and tried it on real recordings and computers; the AI wrote the code and its automated tests. We say so openly, so that you can judge for yourself how far to trust it. Bug reports and corrections are welcome, whoever or whatever writes them.
 
 ## Installing
+
+Download the newest version from [Releases](../../releases). What changed in each is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Windows 11:** run the installer. It is not signed, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*.
 - **Linux (experimental):** a `.deb` package for Ubuntu 22.04, Debian 12 and newer, and systems based on them, on 64-bit Intel and AMD computers. Install it with

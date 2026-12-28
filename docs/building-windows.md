@@ -58,10 +58,8 @@ Everything here is free. Run the `winget` lines in a terminal (PowerShell), one 
    account (*Settings → SSH and GPG keys*), then:
 
    ```powershell
-   git clone git@github.com:<owner>/cutnduck.git
+   git clone https://github.com/cutnduck/cutnduck.git
    ```
-
-   (The repository uses SHA-256 commit ids: Git for Windows from winget handles them.)
 
 ## Building
 
