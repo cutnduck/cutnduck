@@ -7,7 +7,7 @@ It is made for people who want a finished piece, not an audio workstation, and r
 - **Voice editor:** cutting, shortening pauses, noise reduction, normalization to a peak or to a loudness (EBU R128), compressor, recording with pauses and retakes.
 - **Mix:** up to 10 tracks, automatic ducking, split and looped clips, favourites for jingles and music beds.
 - **Transcription:** the speech in a recording as text, in Polish, English and 27 other languages.
-- **Offline:** your recordings stay on your computer, unless you set up a transcription server on your own network. The internet is needed once, to download the speech recognition model, if you use transcription.
+- **Offline:** your recordings stay on your computer, unless you set up a transcription server on your own network. The internet is needed once, to download the speech recognition model, if you use transcription. If you agree, the program also asks GitHub once a day whether there is a newer version.
 - **Safe:** original files are never changed, and unfinished work comes back after a crash.
 - **In English and Polish**, chosen in the settings.
 
@@ -25,7 +25,7 @@ All of the code, the texts and these guides were written by an AI model (Claude,
 
 ## Installing
 
-Download the newest version from [Releases](../../releases). What changed in each is in [CHANGELOG.md](CHANGELOG.md).
+Download the newest version from [Releases](../../releases). What changed in each is in [CHANGELOG.md](CHANGELOG.md). From the version after 0.2.0 on, the program can tell you when there is a newer one; you install it the same way, over the old one.
 
 - **Windows 11:** run the installer. It is not signed, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*.
 - **Linux (experimental):** a `.deb` package for Ubuntu 22.04, Debian 12 and newer, and systems based on them, on 64-bit Intel and AMD computers. Install it with

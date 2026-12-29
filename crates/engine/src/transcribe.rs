@@ -144,7 +144,7 @@ impl Model {
 // ring's TLS is "deprecated" only for lacking post-quantum key exchange: no matter for public
 // files whose SHA-256 is checked anyway
 #[allow(deprecated)]
-fn tls() -> ureq::tls::TlsConfig {
+pub(crate) fn tls() -> ureq::tls::TlsConfig {
     ureq::tls::TlsConfig::builder()
         .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::ring::default_provider()))
         .build()

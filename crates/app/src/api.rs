@@ -242,6 +242,10 @@ impl App {
     }
 
     pub fn call(&self, cmd: &str, args: &Value) -> Res<Reply> {
+        // before anything is held: it may wait for the network
+        if let Some(r) = crate::updates::call(cmd, args) {
+            return r.map(Reply::Json);
+        }
         // many commands read recordings outside the lock (exports, measurements, peaks):
         // cleanup waits until no command runs, so it never removes blocks one is reading
         let _b = self.busy();

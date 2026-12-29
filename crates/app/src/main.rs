@@ -15,6 +15,7 @@ mod msg;
 mod projapi;
 mod recapi;
 mod trapi;
+mod updates;
 
 use std::sync::Arc;
 use std::time::Duration;

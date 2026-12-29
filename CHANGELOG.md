@@ -4,6 +4,7 @@
 
 - **Trim clips in the mix** by dragging their edges. The hidden audio stays in the clip and can be pulled out again, also after a split.
 - **Repeat music** by pulling the right edge of a clip past the end of its audio. Dashed lines show where it starts again, also on tracks with *loop* on.
+- **New versions:** the program can look for them once a day and says so when there is one. It asks first; the switch and a **Check now** button are in the settings.
 - Projects with trimmed or repeated clips need this version. Others still open in 0.2.0.
 
 ## 0.2.0

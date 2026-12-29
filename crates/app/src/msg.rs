@@ -57,6 +57,7 @@ pub(crate) fn local(err: &Error) -> String {
         Error::Range { .. } => txt("err.range"),
         Error::Audio(m) => txt_with("err.output", &[("msg", &m)]),
         Error::Mismatch(m) => mismatch(m),
+        Error::Update(_) => txt("err.update"),
         Error::Download(m) if m.starts_with("damaged") => txt("err.download.damaged"),
         Error::Download(_) => txt("err.download"),
         Error::Transcribe(m) if m == "no AVX2" => txt("err.tr.oldCpu"),

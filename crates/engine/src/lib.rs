@@ -29,6 +29,7 @@ pub mod seq;
 pub mod session;
 pub mod store;
 pub mod transcribe;
+pub mod update;
 pub mod wav;
 pub mod workspace;
 

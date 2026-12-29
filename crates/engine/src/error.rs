@@ -44,6 +44,10 @@ pub enum Error {
     #[error("transcription server: {0}")]
     Server(String),
 
+    /// Asking for the latest version ("network: …" or "unexpected answer: …").
+    #[error("checking for updates: {0}")]
+    Update(String),
+
     /// Saving a project someone else has open (it was opened read-only).
     #[error("opened by {user} on {host}; save it under another name")]
     Held { user: String, host: String },
