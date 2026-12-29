@@ -321,7 +321,7 @@
     <span style="color:var(--duck)">{{mix.duckLine}}</span>
   </div>
   <input type="range" id="mixScroll" min="0" max="1000" value="0">
-  <div class="help" data-html="mix.help.tracks mix.help.order mix.help.mute mix.help.solo mix.help.loop mix.help.rename mix.help.dropFile mix.help.dragClip mix.help.beforeStart mix.help.editClip mix.help.position mix.help.nudge mix.help.delete mix.help.split mix.help.undo mix.help.zoom mix.help.playAndRest"></div>
+  <div class="help" data-html="mix.help.tracks mix.help.order mix.help.mute mix.help.solo mix.help.loop mix.help.rename mix.help.dropFile mix.help.dragClip mix.help.dragEdge mix.help.loopEdge mix.help.beforeStart mix.help.editClip mix.help.position mix.help.nudge mix.help.delete mix.help.split mix.help.undo mix.help.zoom mix.help.playAndRest"></div>
 </div></div>
 </section>
 
@@ -530,12 +530,13 @@ function makePeaks(d) {
 // Two layers: light outer = peaks (min..max), solid inner = average level (RMS) of each pixel column.
 // hh = height of sample value 1, full = height of 0 dB: what is louder is cut flat there, with
 // red tips (it would be distorted in an exported file), unless hot is false
-function drawWave(g, d, peaks, w, yMid, hh, s0, spp, color, offset = 0, full = hh, hot = true) {
+function drawWave(g, d, peaks, w, yMid, hh, s0, spp, color, offset = 0, full = hh, hot = true, p0 = 0, p1 = w) { // p0..p1: the pixels to draw
   const max = full / hh, over = max * 1.001; // in sample values; exactly 0 dB is fine
   const tips = [];
   const n = peaks.mn.length * BLK, inner = spp >= 4; // when zoomed in to single samples, the RMS layer means nothing
-  const cols = new Float32Array(w * 3).fill(NaN);
-  for (let px = 0; px < w; px++) {
+  const cols = new Float32Array(Math.max(0, p1 - p0) * 3).fill(NaN);
+  for (let px = p0; px < p1; px++) {
+    const k3 = (px - p0) * 3;
     const a = Math.floor(s0 + px * spp) - offset, b = Math.floor(s0 + (px + 1) * spp) - offset;
     if (b <= 0 || a >= n) continue;
     let lo = 0, hi = 0, s2 = 0, cnt = 0;
@@ -548,14 +549,14 @@ function drawWave(g, d, peaks, w, yMid, hh, s0, spp, color, offset = 0, full = h
     }
     if (hot && hi > over) tips.push([px, yMid - full]);
     if (hot && lo < -over) tips.push([px, yMid + full - 4]);
-    cols[px * 3] = Math.max(lo, -max); cols[px * 3 + 1] = Math.min(hi, max); cols[px * 3 + 2] = cnt ? Math.sqrt(s2 / cnt) : 0;
+    cols[k3] = Math.max(lo, -max); cols[k3 + 1] = Math.min(hi, max); cols[k3 + 2] = cnt ? Math.sqrt(s2 / cnt) : 0;
   }
   g.fillStyle = color; g.globalAlpha = inner ? 0.42 : 1;
-  for (let px = 0; px < w; px++) { const lo = cols[px * 3], hi = cols[px * 3 + 1]; if (lo === lo) g.fillRect(px, yMid - hi * hh, 1, Math.max(1, (hi - lo) * hh)); }
+  for (let px = p0; px < p1; px++) { const lo = cols[(px - p0) * 3], hi = cols[(px - p0) * 3 + 1]; if (lo === lo) g.fillRect(px, yMid - hi * hh, 1, Math.max(1, (hi - lo) * hh)); }
   g.globalAlpha = 1;
-  if (inner) for (let px = 0; px < w; px++) {
-    const lo = cols[px * 3]; if (lo !== lo) continue;
-    const hi = cols[px * 3 + 1], r = cols[px * 3 + 2], top = yMid - Math.min(r, hi) * hh, bot = yMid - Math.max(-r, lo) * hh;
+  if (inner) for (let px = p0; px < p1; px++) {
+    const k3 = (px - p0) * 3, lo = cols[k3]; if (lo !== lo) continue;
+    const hi = cols[k3 + 1], r = cols[k3 + 2], top = yMid - Math.min(r, hi) * hh, bot = yMid - Math.max(-r, lo) * hh;
     g.fillRect(px, top, 1, Math.max(1, bot - top));
   }
   g.fillStyle = '#ff4a4a'; for (const [px, y] of tips) g.fillRect(px, y, 2, 4); // 2 wide: a single click shows too
@@ -1328,14 +1329,16 @@ $('#edToMix').onclick = async () => {
     if (st) { showTab('mix'); mixAdded(st); }
   });
   if (!st) return;
-  E.sentVer = ver; E.srcAkey = M.sel?.akey;
+  E.sentVer = ver; E.srcAkey = M.sel && editKey(M.sel);
 };
 
 // ================= MIXER =================
 // up to MAX_TRACKS tracks {id, name, kind: 'voice'|'music', gain (dB), mute, solo, loop, clips}
 // solo: when any track is soloed only soloed tracks are heard; ducking still follows every unmuted voice track,
 // so a soloed music track sounds exactly as it does in the full mix
-// clip = {id, d: {sr, n}, name, start (samples, may be < 0 on music tracks = skip the beginning), gain (dB), peaks, srcId, akey}
+// clip = {id, d: {sr, n}, name, start (samples, may be < 0 on music tracks = skip the beginning), gain (dB), peaks, srcId, akey, trim}
+// trim = {skip, cut, looped, phase} (samples): skip and cut are hidden at the beginning and the end of the audio; looped: the clip is
+// longer than its audio, which repeats to this length (music only), starting at phase within the part that repeats
 // voice tracks drive the ducking, music tracks get ducked
 // The engine holds the audio, the undo history and the rendering. The page edits the layout and
 // sends it whole after each change (mixRender); the engine's answer is the state from then on.
@@ -1366,7 +1369,13 @@ const anySolo = () => M.tracks.some(t => t.solo);
 const audible = (t, solo = anySolo()) => !t.mute && (!solo || t.solo);
 const trackOf = c => M.tracks.find(t => t.clips.includes(c));
 const mixSr = () => M.sr;
-const clipEnd = c => c.start + len(c.d);
+const clipPart = c => c.d.n - c.trim.skip - c.trim.cut; // the audio that is heard, once
+const clipLen = c => c.trim.looped ?? clipPart(c);
+const clipEnd = c => c.start + clipLen(c);
+// the clip a track with "loop" on repeats to the end of the mix
+const loopClip = t => t.kind === 'music' && t.loop ? t.clips.reduce((m, c) => !m || c.start >= m.start ? c : m, null) : null;
+// what the editor has when it was opened from this clip
+const editKey = c => [c.akey, c.trim.skip, c.trim.cut, c.trim.looped, c.trim.phase].join('|');
 const trackEnd = t => t.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0);
 // mix length: end of the last voice clip (muted ones too, so muting doesn't change the length) + music tail
 const voiceEnd = () => M.tracks.reduce((m, t) => t.kind === 'voice' ? Math.max(m, trackEnd(t)) : m, 0);
@@ -1379,7 +1388,7 @@ function mixTotal() {
 // ---- talking to the engine ----
 const mixLayout = () => ({
   tracks: M.tracks.map(t => ({ id: t.id, name: t.name, kind: t.kind, gain: t.gain, mute: t.mute, solo: t.solo, loop: t.loop,
-                               clips: t.clips.map(c => ({ id: c.id, name: c.name, start: c.start, gain: c.gain })) })),
+                               clips: t.clips.map(c => ({ id: c.id, name: c.name, start: c.start, gain: c.gain, trim: c.trim })) })),
   params: { pIntro: P('pIntro'), pGap: P('pGap'), pTail: P('pTail'), pFadeIn: P('pFadeIn'), pFadeOut: P('pFadeOut'), pDuck: P('pDuck'),
             pThr: P('pThr'), pAtt: P('pAtt'), pRel: P('pRel'), pHold: P('pHold'), pLook: P('pLook'),
             pNormMode: $('#pNormMode').value, pNormLufs: P('pNormLufs'), pNormDb: P('pNormDb') },
@@ -1390,7 +1399,7 @@ const mixQueue = fn => (M.q = M.q.then(fn).catch(e => alert(txt('error', { msg: 
 function mixAdopt(st, { params = false, sel } = {}) {
   const selId = sel ?? M.sel?.id, selTid = M.tracks[M.selT]?.id;
   M.sr = st.sr; M.ver = st.ver; M.canUndo = st.canUndo; M.canRedo = st.canRedo; M.unsaved = st.unsaved;
-  M.tracks = st.tracks.map(t => ({ ...t, clips: t.clips.map(c => ({ id: c.id, name: c.name, start: c.start, gain: c.gain,
+  M.tracks = st.tracks.map(t => ({ ...t, clips: t.clips.map(c => ({ id: c.id, name: c.name, start: c.start, gain: c.gain, trim: c.trim,
     d: { sr: st.sr, n: c.n }, akey: c.akey, srcId: c.src, peaks: clipPeaks.get(c.akey) || null })) }));
   M.sel = allClips().find(c => c.id === selId) ?? null;
   const ti = M.tracks.findIndex(t => t.id === selTid);
@@ -1429,7 +1438,7 @@ function removeClip() {
 // splits the clip under the cursor (the selected one, else the one on the selected track) in two;
 // the engine does it, as one undo step, and the second part becomes the selected clip
 function splitClip() {
-  const inside = c => c && M.cursor > c.start && M.cursor < c.start + c.d.n;
+  const inside = c => c && M.cursor > c.start && M.cursor < clipEnd(c);
   const c = inside(M.sel) ? M.sel : (M.tracks[M.selT]?.clips || []).find(inside);
   if (!c) return alert(M.sel || allClips().length
     ? txt('clip.split.where')
@@ -1599,21 +1608,52 @@ let mixTimer = null;
 const mixRenderSoon = () => { clearTimeout(mixTimer); mixTimer = setTimeout(mixRender, 250); };
 
 // ---- mix view (zoom / scroll) ----
-function mixFit() { M.s0 = 0; M.spp = mixTotal() * 1.02 / Math.max(10, mixCv.clientWidth); }
+function mixFit() {
+  if (M.drag) return; // the picture must not move under the mouse
+  M.hold = false; M.s0 = 0; M.spp = mixTotal() * 1.02 / Math.max(10, mixCv.clientWidth);
+}
+// hold: an edge was dragged, which can change the length of the mix: the picture stays as it is,
+// so the edge stays under the mouse, until the next zoom or scroll
 function mixClampView() {
+  if (M.hold || M.drag) return;
   const W = mixCv.clientWidth, n = mixTotal();
   M.spp = clamp(M.spp, 1, Math.max(1, n * 1.5 / W));
   M.s0 = clamp(M.s0, 0, Math.max(0, n - W * M.spp * 0.5));
   const max = Math.max(0, n - W * M.spp * 0.5); $('#mixScroll').value = max ? M.s0 / max * 1000 : 0;
 }
 function mixZoom(f, centerPx) {
-  const W = mixCv.clientWidth; centerPx ??= W / 2; M.fit = false;
+  const W = mixCv.clientWidth; centerPx ??= W / 2; M.fit = M.hold = false;
   const at = M.s0 + centerPx * M.spp; M.spp *= f; mixClampView(); M.s0 = at - centerPx * M.spp; mixDraw();
 }
 
 const COL = { voice: { fill: '95,211,154', box: '#3b6b55', boxOn: '#9af0c4', wave: '#4fb585', waveOn: '#7ae8b0', text: '#d7f7e6' },
               music: { fill: '180,140,255', box: '#5b4a80', boxOn: '#d4bfff', wave: '#9a74e0', waveOn: '#c4a6ff', text: '#ece3ff' },
               mute:  { fill: '139,146,161', box: '#3a3f4a', boxOn: '#a0a6b4', wave: '#4a505c', waveOn: '#6b7280', text: '#8b92a1' } };
+// the passes of a clip's audio between a and b (positions in the mix): from, to, and the sample (src) heard at from
+function passes(c, until, a, b) {
+  const part = clipPart(c), end = Math.max(clipEnd(c), until), out = [];
+  if (part < 1) return out;
+  const origin = c.start - c.trim.phase; // where the first pass would start
+  for (let k = Math.max(0, Math.floor((a - origin) / part)); ; k++) {
+    const p = origin + k * part, from = Math.max(p, c.start), to = Math.min(p + part, end);
+    if (from >= end || from > b) return out;
+    if (to > from) out.push({ from, to, src: c.trim.skip + from - p });
+  }
+}
+// where a clip repeats: a shade over the repeats and a dashed line wherever the audio starts again;
+// a track with "loop" on goes on past the clip's box, up to `until`
+function drawRepeats(g, c, W, top, col, x, until) {
+  const part = clipPart(c), again = c.start - c.trim.phase + part, end = Math.max(clipEnd(c), until);
+  if (part < 1 || again >= end) return;
+  const x0 = Math.max(0, x(again)), x1 = Math.min(W, x(end)); if (x1 <= x0) return;
+  g.fillStyle = `rgba(${col.fill},.09)`; g.fillRect(x0, top + 2, x1 - x0, LANE - 5);
+  const step = part / M.spp; if (step < 5) return; // too close together to tell apart
+  g.strokeStyle = col.boxOn; g.setLineDash([4, 3]); g.beginPath();
+  for (let px = x(again + Math.max(0, Math.floor((M.s0 - again) / part)) * part); px < x1; px += step) {
+    const p = Math.round(px) + .5; g.moveTo(p, top + 3); g.lineTo(p, top + LANE - 4);
+  }
+  g.stroke(); g.setLineDash([]);
+}
 function mixDraw() {
   const { g, W, H } = setupCanvas(mixCv);
   g.fillStyle = '#101217'; g.fillRect(0, 0, W, H);
@@ -1621,11 +1661,12 @@ function mixDraw() {
   const sr = mixSr(), spp = M.spp, s0 = M.s0, x = s => (s - s0) / spp;
   drawRuler(g, W, s0, spp, sr, RULER);
   g.font = '11px system-ui';
-  const draggingT = M.drag?.type === 'clip' && M.drag.moved ? trackOf(M.sel) : null;
+  const draggingT = ['clip', 'edge'].includes(M.drag?.type) && M.drag.moved ? trackOf(M.sel) : null;
   M.tracks.forEach((t, ti) => {
     const top = RULER + ti * LANE, mid = top + LANE / 2, col = COL[audible(t) ? t.kind : 'mute'];
     if (ti === M.selT) { g.fillStyle = 'rgba(255,255,255,.035)'; g.fillRect(0, top, W, LANE); }
     g.fillStyle = '#2e323c'; g.fillRect(0, top + LANE - 1, W, 1); g.fillStyle = '#22252d'; g.fillRect(0, mid, W, 1);
+    const loopC = loopClip(t);
     // clip boxes
     for (const c of t.clips) {
       const x0 = x(c.start), x1 = x(clipEnd(c)); if (x1 < 0 || x0 > W) continue;
@@ -1633,15 +1674,21 @@ function mixDraw() {
       g.fillStyle = `rgba(${col.fill},${on ? .16 : .06})`; g.fillRect(x0, top + 2, x1 - x0, LANE - 5);
       g.strokeStyle = on ? col.boxOn : col.box; g.lineWidth = on ? 2 : 1; g.strokeRect(x0 + .5, top + 2.5, x1 - x0 - 1, LANE - 6); g.lineWidth = 1;
     }
+    for (const c of t.clips) drawRepeats(g, c, W, top, col, x, c === loopC ? mixTotal() : 0);
     // waveforms: music tracks show what is actually heard (after ducking, fades and looping), the rest shows the clips
     const current = M.ana && M.ana.ver === M.ver && !M.drag?.moved, pk = current ? M.tPk?.get(t.id) : null;
     if (pk && audible(t) && t !== draggingT) drawWave(g, null, pk, W, mid, LANE / 2 - 5, s0, spp, col.wave, 0, LANE / 2 - 5);
-    else for (const c of t.clips) if (c.peaks) drawWave(g, c.d, c.peaks, W, mid, (LANE / 2 - 6) * db2lin(t.gain + c.gain) * M.og, s0, spp, c === M.sel ? col.waveOn : col.wave, c.start, LANE / 2 - 6, audible(t));
+    else for (const c of t.clips) if (c.peaks) for (const p of passes(c, c === loopC ? mixTotal() : 0, s0, s0 + W * spp)) {
+      const p0 = Math.max(0, Math.floor(x(p.from))), p1 = Math.min(W, Math.ceil(x(p.to)));
+      drawWave(g, c.d, c.peaks, W, mid, (LANE / 2 - 6) * db2lin(t.gain + c.gain) * M.og, s0, spp, c === M.sel ? col.waveOn : col.wave, p.from - p.src, LANE / 2 - 6, audible(t), p0, p1);
+    }
     // clip names
     for (const c of t.clips) {
       const x0 = x(c.start), x1 = x(clipEnd(c)); if (x1 < 0 || x0 > W) continue;
       g.fillStyle = col.text; g.save(); g.beginPath(); g.rect(x0, top, Math.max(0, x1 - x0), LANE); g.clip();
-      g.fillText(`${c.name}  @ ${fmt(Math.max(0, c.start) / sr)}`, Math.max(x0, 0) + 5, top + 15); g.restore();
+      const times = c.trim.looped ? `  ↻ ${(c.trim.looped / clipPart(c)).toLocaleString(LOCALE, { maximumFractionDigits: 1 })}×` : '';
+      const size = M.drag?.type === 'edge' && M.drag.moved && c === M.sel ? `  ↔ ${fmt(clipLen(c) / sr)}` : '';
+      g.fillText(`${c.name}  @ ${fmt(Math.max(0, c.start) / sr)}${times}${size}`, Math.max(x0, 0) + 5, top + 15); g.restore();
     }
     // music level (ducking)
     if (t.kind === 'music' && audible(t) && M.duck && current && t !== draggingT && t.clips.length) {
@@ -1658,6 +1705,7 @@ function mixDraw() {
     }
   });
   if (!M.tracks.length) { g.fillStyle = '#8b92a1'; g.font = '15px system-ui'; g.fillText(txt('mix.empty'), 20, RULER + 40); }
+  if (M.drag?.snap != null) { g.fillStyle = '#ffd34a'; g.globalAlpha = .7; g.fillRect(Math.round(x(M.drag.snap)), RULER, 1, H - RULER); g.globalAlpha = 1; }
   // end of mix
   if (allClips().length) { const ex = x(mixTotal()); if (ex < W) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(ex, RULER, W - ex, H - RULER); } }
   g.fillStyle = '#ffd34a'; g.fillRect(Math.round(x(M.cursor)), RULER, 1, H - RULER);
@@ -1682,11 +1730,59 @@ function clipAt(ev) {
   for (let i = t.clips.length - 1; i >= 0; i--) { const c = t.clips[i]; if (s >= c.start && s < clipEnd(c)) return c; }
   return null;
 }
+// the clip edge under the mouse: a few pixels to both sides of it, more inside the clip (the selected clip first)
+function edgeAt(ev) {
+  const t = M.tracks[laneAt(ev)]; if (!t) return null;
+  const px = mixSampleAt(ev) / M.spp, order = [...t.clips].sort((a, b) => (b === M.sel) - (a === M.sel));
+  for (const out of [0, 4]) for (const c of order) {
+    const a = c.start / M.spp, b = clipEnd(c) / M.spp, inside = Math.min(7, (b - a) / 4);
+    if (px >= b - inside && px <= b + out) return { c, side: 'end' };
+    if (px >= a - out && px <= a + inside) return { c, side: 'start' };
+  }
+  return null;
+}
+// moves one edge of a clip to `pos` (in the mix); o: the clip as it was when the drag began
+function dragEdge(c, side, o, pos) {
+  const music = trackOf(c).kind === 'music', n = c.d.n, t = o.trim, olen = t.looped ?? n - t.skip - t.cut;
+  const least = Math.min(Math.round(mixSr() * 0.05), olen);
+  pos = Math.round(pos);
+  let start = o.start, skip = t.skip, phase = t.phase, cut = t.cut, L;
+  if (side === 'end') {
+    L = Math.max(least, pos - start); cut = 0;
+    if (!music) L = Math.min(L, n - skip);
+  } else {
+    if (!music) pos = Math.max(0, pos);
+    let d = Math.min(pos - start, olen - least);
+    if (phase) { // a part of a split clip: first through the repeats
+      const p = phase + d; d = Math.max(d, -phase - skip);
+      if (p < 0) { skip = Math.max(0, skip + p); phase = 0; } else phase = p % (n - skip - cut);
+    } else { d = clamp(d, -skip, n - cut - skip - least); skip += d; }
+    start += d; L = olen - d;
+  }
+  c.start = start;
+  // within the audio it is just a shorter clip
+  c.trim = phase + L <= n - skip - cut ? { skip: skip + phase, cut: n - skip - phase - L, looped: null, phase: 0 } : { skip, cut, looped: L, phase };
+}
+// the places an edge snaps to: the clip's own beginning, end and repeats, the edges of other clips, the cursor
+function snapEdge(c, side, o, pos) {
+  const t = o.trim, part = c.d.n - t.skip, to = allClips().filter(k => k !== c).flatMap(k => [k.start, clipEnd(k)]);
+  to.push(M.cursor);
+  if (side === 'start') to.push(o.start - t.phase - t.skip);
+  else {
+    const first = o.start - t.phase + part, music = trackOf(c).kind === 'music';
+    to.push(first + (music ? Math.max(0, Math.round((pos - first) / part)) * part : 0));
+  }
+  const best = to.reduce((m, p) => Math.abs(p - pos) < Math.abs(m - pos) ? p : m, Infinity);
+  return Math.abs(best - pos) < 8 * M.spp ? best : null;
+}
+mixCv.addEventListener('mousemove', ev => { if (!M.drag) mixCv.style.cursor = edgeAt(ev) ? 'ew-resize' : ''; });
 mixCv.addEventListener('mousedown', ev => {
-  const ti = laneAt(ev), hit = clipAt(ev), s = mixSampleAt(ev);
+  const edge = ev.button === 0 ? edgeAt(ev) : null;
+  const ti = laneAt(ev), hit = edge?.c ?? clipAt(ev), s = mixSampleAt(ev);
   stopPlay();
   if (M.tracks[ti] && M.selT !== ti) { M.selT = ti; syncHeads(); }
-  if (hit) { M.sel = hit; M.drag = { type: 'clip', x: ev.clientX, y: ev.clientY, orig: hit.start, moved: false, s }; }
+  if (edge) { M.sel = hit; M.drag = { type: 'edge', side: edge.side, x: ev.clientX, y: ev.clientY, moved: false, s, o: { start: hit.start, trim: hit.trim, end: clipEnd(hit) } }; }
+  else if (hit) { M.sel = hit; M.drag = { type: 'clip', x: ev.clientX, y: ev.clientY, orig: hit.start, moved: false, s }; }
   else { M.drag = { type: 'seek', x: ev.clientX, y: ev.clientY, moved: false, s }; if (M.tracks[ti]) M.sel = null; }
   clipPanel(); mixDraw();
 });
@@ -1701,12 +1797,18 @@ window.addEventListener('mousemove', ev => {
     if (nt && nt !== t) { t.clips.splice(t.clips.indexOf(c), 1); nt.clips.push(c); t = nt; M.selT = ti; syncHeads(); }
     let st = Math.round(d.orig + delta);
     if (!ev.altKey) { // snap to edges of clips on any track within 8 px
-      const L = len(c.d), tol = 8 * M.spp; let best = tol;
+      const L = clipLen(c), tol = 8 * M.spp; let best = tol;
       for (const o of allClips()) if (o !== c) for (const [edge, mine] of [[clipEnd(o), 0], [o.start, L], [o.start, 0], [clipEnd(o), L]]) {
         const cand = edge - mine; if (Math.abs(cand - st) < best) { best = Math.abs(cand - st); st = cand; }
       }
     }
-    c.start = t.kind === 'voice' ? Math.max(0, st) : Math.max(-len(c.d) + 1, st); clipPanel();
+    c.start = t.kind === 'voice' ? Math.max(0, st) : Math.max(-clipLen(c) + 1, st); clipPanel();
+  } else if (d.type === 'edge') {
+    const c = M.sel, raw = (d.side === 'end' ? d.o.end : d.o.start) + delta, snap = ev.altKey ? null : snapEdge(c, d.side, d.o, raw);
+    dragEdge(c, d.side, d.o, snap ?? raw);
+    // the line shows only when the edge could follow
+    d.snap = snap != null && Math.abs((d.side === 'end' ? clipEnd(c) : c.start) - snap) < 1 ? snap : null;
+    clipPanel();
   } else if (d.type === 'seek') {
     M.cursor = clamp(Math.round(mixSampleAt(ev)), 0, mixTotal());
   }
@@ -1714,16 +1816,17 @@ window.addEventListener('mousemove', ev => {
 });
 window.addEventListener('mouseup', () => {
   const d = M.drag; if (!d) return; M.drag = null;
+  if (d.type === 'edge' && d.moved) { M.hold = true; M.fit = false; }
   if (!d.moved) { M.cursor = clamp(Math.round(d.s), 0, mixTotal()); mixDraw(); return; }
   if (d.type !== 'seek') mixRender(); else mixDraw();
 });
 mixCv.addEventListener('wheel', ev => {
   ev.preventDefault();
-  if (ev.shiftKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) { M.fit = false; M.s0 += (ev.deltaX || ev.deltaY) * M.spp; mixDraw(); return; }
+  if (ev.shiftKey || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) { M.fit = M.hold = false; M.s0 += (ev.deltaX || ev.deltaY) * M.spp; mixDraw(); return; }
   const r = mixCv.getBoundingClientRect(); mixZoom(ev.deltaY > 0 ? 1.25 : 0.8, ev.clientX - r.left);
 }, { passive: false });
 $('#mixScroll').addEventListener('input', ev => {
-  M.fit = false; const max = Math.max(0, mixTotal() - mixCv.clientWidth * M.spp * 0.5); M.s0 = ev.target.value / 1000 * max; mixDraw();
+  M.fit = M.hold = false; const max = Math.max(0, mixTotal() - mixCv.clientWidth * M.spp * 0.5); M.s0 = ev.target.value / 1000 * max; mixDraw();
 });
 $('#mUndo').onclick = () => mixRestore(false);
 $('#mRedo').onclick = () => mixRestore(true);
@@ -1746,15 +1849,16 @@ $('#kSplit').onclick = splitClip;
 // open a mix clip in the editor; "Send to mix" then replaces this clip and keeps its position
 function editClip(c) {
   if (!c) return;
-  if (edUnsent() && E.fileId !== c.srcId &&
+  const other = E.fileId !== (c.srcId ?? 'clip' + c.id) || E.srcAkey !== editKey(c);
+  if (edUnsent() && other &&
       !confirm(txt('mix.discardEdits.ask', { name: E.name, other: c.name }))) return;
   stopPlay();
-  if (E.fileId !== (c.srcId ?? 'clip' + c.id) || E.srcAkey !== c.akey) {
+  if (other) {
     showTab('edit');
     busy(txt('opening'), async () => {
       await M.q;
       const st = await api('edOpenClip', { id: c.id, name: unEdited(c.name) });
-      edReset(); E.srcAkey = c.akey; E.sentVer = st.ver; c.srcId = st.source; await edSet(st);
+      edReset(); E.srcAkey = editKey(c); E.sentVer = st.ver; c.srcId = st.source; await edSet(st);
     });
   } else showTab('edit');
 }

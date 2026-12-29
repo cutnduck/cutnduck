@@ -83,9 +83,12 @@ If the meter shows nothing: check the channel and whether the microphone is on, 
 - **Adding files:** the **+ file** button on a track, or drag a file onto a track from the file manager or from the **★ Favourites** panel.
 - **Clips:**
   - drag left/right to move a clip, up/down to move it to another track (Alt turns snapping off),
+  - **drag the edge** of a clip (the pointer turns into ↔) to shorten it. The hidden audio stays in the clip, also in a saved project, so you can pull the edge out again,
+  - **repeat music:** pull the right edge of a music clip past the end of its audio and it plays again from the beginning. Dashed lines show where it starts again, and **↻ 2.5×** how many times it plays. With the beginning of the clip hidden, only the part after it repeats,
+  - edges snap to the end of the clip's own audio and of each repeat, to other clips and to the cursor (Alt turns snapping off),
   - **←/→** moves the selected clip by 10 ms (100 ms with Shift), **Del** deletes it,
   - **Split** (the **S** key) splits the clip at the cursor into two parts that can be moved and deleted separately; click on the time ruler to set the cursor. On a track with **loop** on, only the second part then repeats,
-  - a double click opens the clip in the editor – after your corrections, **Send to mix →** replaces it in the same place.
+  - a double click opens the clip in the editor (only the part that is heard) – after your corrections, **Send to mix →** replaces it in the same place.
 - **Track buttons:** **M** mutes the track, **S** plays only this track (Ctrl+click adds more), **loop** repeats the last music clip until the end of the mix (off by default – turn it on when the song is shorter than the mix), the **⠿** handle changes the order.
 - **Export mix** saves the finished file. The format and normalization are in the **Settings** tab.
 

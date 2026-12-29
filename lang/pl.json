@@ -164,6 +164,8 @@
   "mix.help.rename": "kliknij nazwę ścieżki, aby ją zmienić",
   "mix.help.dropFile": "upuść plik na ścieżkę, aby go do niej dodać",
   "mix.help.dragClip": "przeciągnij klip w lewo/prawo, aby go przesunąć, albo w górę/dół, aby przenieść go na inną ścieżkę (przyciąga się do końców innych klipów; przytrzymaj <kbd>Alt</kbd>, aby wyłączyć przyciąganie)",
+  "mix.help.dragEdge": "przeciągnij brzeg klipu, aby go skrócić; ukryty dźwięk zostaje w klipie i można go z powrotem wysunąć",
+  "mix.help.loopEdge": "prawy brzeg klipu muzyki wysunięty poza koniec dźwięku powtarza go; przerywane linie pokazują, gdzie zaczyna się od nowa (brzeg przyciąga się do tych miejsc, do innych klipów i do kursora)",
   "mix.help.beforeStart": "klip muzyki można wysunąć przed początek miksu, żeby pominąć początek utworu",
   "mix.help.editClip": "kliknij klip dwukrotnie, aby edytować go w edytorze",
   "mix.help.position": "kliknij puste miejsce, aby ustawić pozycję odtwarzania",

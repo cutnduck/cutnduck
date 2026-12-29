@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 use std::path::Path;
 
 use cutnduck_engine::edit;
-use cutnduck_engine::mix::{Mix, OutputNormalization, TrackKind};
+use cutnduck_engine::mix::{Mix, OutputNormalization, TrackKind, Trim};
 use cutnduck_engine::project::{self, Project};
 use cutnduck_engine::seq::Sequence;
 use cutnduck_engine::store::BlockStore;
@@ -144,6 +144,37 @@ fn round_trip_keeps_everything_exactly() {
     let mut loaded = loaded;
     let t = loaded.add_track(TrackKind::Voice, "Głos 2").unwrap();
     assert!(loaded.tracks[t].id > mix.tracks.iter().map(|t| t.id).max().unwrap());
+}
+
+#[test]
+fn trimmed_clips_are_saved_whole_and_only_they_need_the_newer_version() {
+    let tmp = tempfile::tempdir().unwrap();
+    let st = BlockStore::open(tmp.path().join("s1")).unwrap();
+    let mut mix = sample_mix(&st);
+    let dir = tmp.path().join("a.cutnduck");
+    let mut p = Project::create(&dir).unwrap();
+    let file = |dir: &Path| -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(dir.join("project.json")).unwrap()).unwrap()
+    };
+    p.save(&st, &mix).unwrap();
+    assert_eq!(file(&dir)["version"], 1, "0.2.0 can open it");
+    assert!(!file(&dir).to_string().contains("trim"));
+
+    let bed = mix.tracks[1].clips[0].id;
+    let t = Trim {
+        skip: 5000,
+        looped: Some(400_000),
+        ..Trim::default()
+    };
+    mix.clip_mut(bed).unwrap().set_trim(t, true);
+    p.save(&st, &mix).unwrap();
+    assert_eq!(file(&dir)["version"], 2);
+    drop(p);
+    let st2 = BlockStore::open(tmp.path().join("s2")).unwrap();
+    let (_p, loaded) = Project::open(&dir, &st2).unwrap();
+    let c = &loaded.tracks[1].clips[0];
+    assert_eq!((c.trim, c.audio.len()), (t, 4 * SR as usize));
+    assert_eq!(render_all(&loaded, &st2), render_all(&mix, &st));
 }
 
 #[test]

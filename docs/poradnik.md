@@ -81,9 +81,12 @@ Jeśli wskaźnik nic nie pokazuje: sprawdź kanał i czy mikrofon jest włączon
 - **Dodawanie plików:** przycisk **+ plik** na ścieżce, przeciągnięcie pliku z Eksploratora na ścieżkę albo z panelu **★ Ulubione**.
 - **Klipy:**
   - przeciągnij w lewo/prawo, aby przesunąć, w górę/dół, aby przenieść na inną ścieżkę (Alt wyłącza przyciąganie),
+  - **przeciągnij brzeg** klipu (wskaźnik zmienia się w ↔), aby go skrócić. Ukryty dźwięk zostaje w klipie, także w zapisanym projekcie, więc brzeg można z powrotem wysunąć,
+  - **powtarzanie muzyki:** wysuń prawy brzeg klipu muzyki poza koniec dźwięku, a zagra on od początku. Przerywane linie pokazują, gdzie zaczyna się od nowa, a **↻ 2,5×** – ile razy zagra. Gdy początek klipu jest ukryty, powtarza się tylko część po nim,
+  - brzegi przyciągają się do końca dźwięku klipu i każdego powtórzenia, do innych klipów i do kursora (Alt wyłącza przyciąganie),
   - **←/→** przesuwa wybrany klip o 10 ms (z Shift o 100 ms), **Del** usuwa klip,
   - **Podziel** (klawisz **S**) dzieli klip w miejscu kursora na dwie części, które można potem przesuwać i usuwać osobno; kliknij na osi czasu, żeby ustawić kursor. Gdy ścieżka ma włączoną **pętlę**, powtarza się wtedy tylko druga część,
-  - dwuklik otwiera klip w edytorze – po poprawkach **Wyślij do miksu →** podmienia go w tym samym miejscu.
+  - dwuklik otwiera klip w edytorze (tylko tę część, którą słychać) – po poprawkach **Wyślij do miksu →** podmienia go w tym samym miejscu.
 - **Przyciski ścieżki:** **M** wycisza ścieżkę, **S** odsłuchuje tylko ją (Ctrl+klik dodaje kolejne), **pętla** powtarza ostatni klip muzyki do końca miksu (domyślnie wyłączona – włącz ją, gdy utwór jest krótszy niż miks), uchwyt **⠿** zmienia kolejność.
 - **Eksportuj miks** zapisuje gotowy plik. Format i normalizację ustawia się w zakładce **Ustawienia**.
 

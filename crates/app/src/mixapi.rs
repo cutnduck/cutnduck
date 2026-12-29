@@ -13,6 +13,7 @@ use cutnduck_engine::decode;
 use cutnduck_engine::export::{self, Format};
 use cutnduck_engine::mix::{
     Clip, Ducking, MAX_TRACKS, Mix, MixParams, OutputLevel, OutputNormalization, Track, TrackKind,
+    Trim,
 };
 use cutnduck_engine::overview::Overview;
 use cutnduck_engine::player::{MixSource, Source};
@@ -37,6 +38,8 @@ struct LayoutClip {
     name: String,
     start: i64,
     gain: f64,
+    #[serde(default)]
+    trim: Trim,
 }
 
 #[derive(Deserialize)]
@@ -233,7 +236,8 @@ impl App {
                     let c = m.clip_mut(id).ok_or_else(|| txt("err.mix.noClip"))?;
                     // the link back to this clip (not an undo step of its own)
                     let source = c.source.get_or_insert_with(|| format!("clip{id}")).clone();
-                    (c.audio.clone(), source)
+                    // what is heard: the trimmed part, once if it repeats
+                    (c.heard_audio().map_err(e)?, source)
                 };
                 Ok(self.ed_install_from(
                     cutnduck_engine::doc::Document::new(name, clip),
@@ -313,6 +317,7 @@ impl App {
                     "clips": t.clips.iter().map(|c| json!({
                         "id": c.id, "name": c.name, "start": c.start, "gain": c.gain_db,
                         "n": c.audio.len(), "akey": audio_key(&c.audio), "src": c.source,
+                        "trim": c.trim,
                     })).collect::<Vec<_>>(),
                 })
             })
@@ -355,17 +360,18 @@ impl App {
                 let Some(c) = audio.remove(&lc.id) else {
                     continue;
                 };
-                let start = if kind == TrackKind::Voice {
-                    lc.start.max(0)
-                } else {
-                    lc.start.max(1 - c.audio.len() as i64)
-                };
-                clips.push(Clip {
+                let mut clip = Clip {
                     name: lc.name.clone(),
-                    start,
                     gain_db: lc.gain,
                     ..c.clone()
-                });
+                };
+                clip.set_trim(lc.trim, kind == TrackKind::Music);
+                clip.start = if kind == TrackKind::Voice {
+                    lc.start.max(0)
+                } else {
+                    lc.start.max(1 - clip.len() as i64)
+                };
+                clips.push(clip);
             }
             next.tracks.push(Track {
                 id,
@@ -454,7 +460,7 @@ impl App {
         });
         let id = if let Some(id) = existing {
             let c = mix.clip_mut(id).expect("found above");
-            c.audio = seq;
+            c.replace_audio(seq);
             c.name = name.to_string();
             id
         } else {

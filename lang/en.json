@@ -160,6 +160,8 @@
   "mix.help.rename": "click the name of a track to change it",
   "mix.help.dropFile": "drop a file onto a track to add it there",
   "mix.help.dragClip": "drag a clip left/right to move it, or up/down to move it to another track (it snaps to the ends of other clips; hold <kbd>Alt</kbd> to turn snapping off)",
+  "mix.help.dragEdge": "drag the edge of a clip to shorten it; the hidden audio stays in the clip and can be pulled out again",
+  "mix.help.loopEdge": "the right edge of a music clip pulled past the end of its audio repeats it; dashed lines show where it starts again (the edge snaps to them, to other clips and to the cursor)",
   "mix.help.beforeStart": "a music clip can be pulled out before the start of the mix to skip the beginning of the song",
   "mix.help.editClip": "double-click a clip to open it in the editor",
   "mix.help.position": "click an empty spot to set the playback position",

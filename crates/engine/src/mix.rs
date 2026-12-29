@@ -48,11 +48,218 @@ pub struct Clip {
     /// version again replaces it instead of adding a second copy.
     #[serde(default)]
     pub source: Option<String>,
+    /// Which part of the audio is heard (all of it by default).
+    #[serde(default)]
+    pub trim: Trim,
 }
 
+/// The part of a clip's audio that is heard. The rest stays in the clip, hidden, so its edges
+/// can be pulled out again. What is heard is `skip..n - cut` (`n` frames of audio), once, or
+/// over and over when `looped` is set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Trim {
+    /// Frames hidden at the beginning.
+    pub skip: usize,
+    /// Frames hidden at the end.
+    pub cut: usize,
+    /// The clip is longer than its audio, which repeats to fill this many frames.
+    pub looped: Option<usize>,
+    /// With `looped`: where in the repeating part the clip begins (a clip split inside it).
+    pub phase: usize,
+}
+
+/// Length of the fades where a clip was cut and of the crossfades where it repeats: enough to
+/// keep them from clicking.
+const TRIM_FADE_SECS: f64 = 0.003;
+/// Longest a clip can be made by repeating it, seconds.
+const MAX_LOOPED_SECS: usize = 24 * 3600;
+
 impl Clip {
+    /// Length as heard, in frames.
+    pub fn len(&self) -> usize {
+        match (self.part(), self.trim.looped) {
+            (0, _) => 0,
+            (_, Some(n)) => n,
+            (part, None) => part,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     pub fn end(&self) -> i64 {
-        self.start + self.audio.len() as i64
+        self.start + self.len() as i64
+    }
+
+    /// Length of the audio that is not hidden (one pass, when it repeats).
+    fn part(&self) -> usize {
+        let hidden = self.trim.skip.saturating_add(self.trim.cut);
+        self.audio.len().saturating_sub(hidden)
+    }
+
+    /// Sets the trim, made to fit the audio. Only a clip that `may_loop` can be longer than
+    /// its audio.
+    pub fn set_trim(&mut self, trim: Trim, may_loop: bool) {
+        let n = self.audio.len();
+        if n == 0 {
+            self.trim = Trim::default();
+            return;
+        }
+        let skip = trim.skip.min(n - 1);
+        let cut = trim.cut.min(n - 1 - skip);
+        self.trim = Trim {
+            skip,
+            cut,
+            looped: None,
+            phase: 0,
+        };
+        if let Some(len) = trim.looped.filter(|_| may_loop) {
+            let max = MAX_LOOPED_SECS * self.audio.sample_rate as usize;
+            self.trim.phase = trim.phase % self.part();
+            self.trim = self.section(0, len.clamp(1, max));
+        }
+    }
+
+    /// The trim that gives `len` frames of what is heard, from `from` on.
+    fn section(&self, from: usize, len: usize) -> Trim {
+        let part = self.part();
+        let pos = (self.trim.phase + from) % part;
+        if pos + len <= part {
+            let skip = self.trim.skip + pos;
+            Trim {
+                skip,
+                cut: self.audio.len() - skip - len,
+                looped: None,
+                phase: 0,
+            }
+        } else {
+            Trim {
+                looped: Some(len),
+                phase: pos,
+                ..self.trim
+            }
+        }
+    }
+
+    /// Puts an edited version of the audio in the clip's place. One of the same length keeps
+    /// the trimmed edges; any other is heard from its beginning to its end. A clip made longer
+    /// by repeating keeps its length.
+    pub fn replace_audio(&mut self, audio: Sequence) {
+        let same = audio.len() == self.audio.len();
+        self.audio = audio;
+        let trim = if same {
+            self.trim
+        } else {
+            Trim {
+                skip: 0,
+                cut: 0,
+                ..self.trim
+            }
+        };
+        self.set_trim(trim, true);
+    }
+
+    /// The audio that is heard, once if it repeats: what the editor opens.
+    pub fn heard_audio(&self) -> Result<Sequence> {
+        let a = self.trim.skip;
+        Ok(Sequence {
+            pieces: self.audio.slice(a, a + self.part())?,
+            ..self.audio.clone()
+        })
+    }
+
+    /// Frame of the audio the clip begins with.
+    fn first_frame(&self) -> usize {
+        self.trim.skip + self.trim.phase
+    }
+
+    /// Frame of the audio after the last one heard.
+    fn last_frame(&self) -> usize {
+        let part = self.part().max(1);
+        self.trim.skip + (self.trim.phase + self.len().max(1) - 1) % part + 1
+    }
+
+    /// Reads `frames` frames of what is heard, from `from` on, with the fades at its cut edges
+    /// and where it repeats. `on` repeats it without an end (a looping track); `joined` tells
+    /// which edges go on in the clip next to it, as after a split, and so need no fade.
+    fn read(
+        &self,
+        store: &BlockStore,
+        from: usize,
+        frames: usize,
+        on: bool,
+        joined: (bool, bool),
+    ) -> Result<Vec<Vec<f32>>> {
+        let (n, part, len) = (self.audio.len(), self.part(), self.len());
+        let Trim {
+            skip, cut, phase, ..
+        } = self.trim;
+        let mut out = vec![Vec::with_capacity(frames); self.audio.channels as usize];
+        let mut pos = (phase + from) % part;
+        while out[0].len() < frames {
+            let take = (part - pos).min(frames - out[0].len());
+            let src = self.audio.read(store, skip + pos, skip + pos + take)?;
+            for (o, s) in out.iter_mut().zip(src) {
+                o.extend(s);
+            }
+            pos = 0;
+        }
+        let fade = (self.audio.sample_rate as f64 * TRIM_FADE_SECS).round() as usize;
+        let to = from + frames;
+
+        // where it starts again, the hidden audio next to the edge is crossfaded in: what came
+        // after the end, or else what came before the beginning. (All of the audio repeats as
+        // it is: it may have been made to fit.)
+        let (before, after) = if cut > 0 {
+            (0, fade.min(cut).min(part / 2))
+        } else {
+            (fade.min(skip).min(part / 2), 0)
+        };
+        if before + after > 0 {
+            // the first seam whose crossfade ends after `from`
+            let mut k = (from + phase).saturating_sub(after) / part;
+            k = k.max(1);
+            loop {
+                let seam = k * part - phase;
+                k += 1;
+                if seam - before.min(seam) >= to || (!on && !joined.1 && seam >= len) {
+                    break;
+                }
+                let hidden = if after > 0 { n - cut } else { skip - before };
+                let src = self.audio.read(store, hidden, hidden + before + after)?;
+                for j in 0..before + after {
+                    let Some(i) = (seam + j)
+                        .checked_sub(before)
+                        .filter(|i| (from..to).contains(i))
+                    else {
+                        continue;
+                    };
+                    let t = (j + 1) as f32 / (before + after + 1) as f32;
+                    // the hidden audio fades out after the seam, or in before it
+                    let t = if after > 0 { 1.0 - t } else { t };
+                    for (o, s) in out.iter_mut().zip(&src) {
+                        let v = &mut o[i - from];
+                        *v = *v * (1.0 - t) + s[j] * t;
+                    }
+                }
+            }
+        }
+        let edge = fade.min(len / 2);
+        if !joined.0 && self.first_frame() > 0 {
+            for i in from..to.min(edge) {
+                let g = (i + 1) as f32 / (edge + 1) as f32;
+                out.iter_mut().for_each(|o| o[i - from] *= g);
+            }
+        }
+        if !on && !joined.1 && self.last_frame() < n {
+            for i in from.max(len - edge)..to {
+                let g = (len - i) as f32 / (edge + 1) as f32;
+                out.iter_mut().for_each(|o| o[i - from] *= g);
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -74,6 +281,20 @@ pub struct Track {
 impl Track {
     pub fn end(&self) -> i64 {
         self.clips.iter().map(Clip::end).max().unwrap_or(0).max(0)
+    }
+
+    /// Does the audio of `c` go on without a break in the clip before it and after it?
+    fn joined(&self, c: &Clip) -> (bool, bool) {
+        let follows = |a: &Clip, b: &Clip| {
+            a.id != b.id
+                && a.end() == b.start
+                && a.last_frame() == b.first_frame()
+                && a.audio == b.audio
+        };
+        (
+            self.clips.iter().any(|o| follows(o, c)),
+            self.clips.iter().any(|o| follows(c, o)),
+        )
     }
 }
 
@@ -359,6 +580,7 @@ impl Mix {
             start,
             gain_db: 0.0,
             source,
+            trim: Trim::default(),
         });
         Ok(id)
     }
@@ -374,34 +596,28 @@ impl Mix {
     /// Splits clip `id` at `at`, a position in the mix (frames), into two clips side by side on
     /// its track: the first keeps the id, the second gets a new one, which is returned. Both keep
     /// the name and volume; neither stays linked to where the clip came from (an edited version
-    /// sent again would otherwise replace one half with the whole). None when the clip is gone or
-    /// `at` is not inside it.
+    /// sent again would otherwise replace one half with the whole). Each keeps the other's audio
+    /// hidden. None when the clip is gone or `at` is not inside it.
     pub fn split_clip(&mut self, id: u64, at: i64) -> Option<u64> {
         let (t, c) = self.find_clip(id)?;
         let clip = &self.tracks[t].clips[c];
-        let len = clip.audio.len();
+        let len = clip.len();
         let cut = usize::try_from(at - clip.start)
             .ok()
             .filter(|&k| k > 0 && k < len)?;
-        let audio = |pieces| Sequence {
-            pieces,
-            ..clip.audio.clone()
-        };
-        let (head, tail) = (
-            audio(clip.audio.slice(0, cut).ok()?),
-            audio(clip.audio.slice(cut, len).ok()?),
-        );
+        let (head, tail) = (clip.section(0, cut), clip.section(cut, len - cut));
         let second = Clip {
             id: 0,
             name: clip.name.clone(),
-            audio: tail,
+            audio: clip.audio.clone(),
             start: clip.start + cut as i64,
             gain_db: clip.gain_db,
             source: None,
+            trim: tail,
         };
         let new_id = self.next_id();
         let clips = &mut self.tracks[t].clips;
-        clips[c].audio = head;
+        clips[c].trim = head;
         clips[c].source = None;
         clips.insert(
             c + 1,
@@ -589,26 +805,22 @@ impl Mix {
         let last = tc.len() - 1;
         let total_i = total as i64;
         for (k, clip) in tc.iter().enumerate() {
-            let n = clip.audio.len() as i64;
-            if n == 0 {
+            if clip.is_empty() {
                 continue;
             }
+            let on = k == last && t.loop_last;
             let g0 = db_to_lin(t.gain_db + clip.gain_db);
             let from = clip.start.max(0).max(start as i64);
-            let to = if k == last && t.loop_last {
-                total_i
-            } else {
-                total_i.min(clip.start + n)
-            }
-            .min(end as i64);
+            let to = if on { total_i } else { total_i.min(clip.end()) }.min(end as i64);
             if from >= to {
                 continue;
             }
-            let src = read_looped(
+            let src = clip.read(
                 store,
-                &clip.audio,
                 (from - clip.start) as usize,
                 (to - from) as usize,
+                on,
+                t.joined(clip),
             )?;
             let mono = src.len() == 1;
             for i in from..to {
@@ -740,8 +952,13 @@ fn add_voice_track(
         if from >= to {
             continue;
         }
-        let a = (from - clip.start) as usize;
-        let src = clip.audio.read(store, a, a + (to - from) as usize)?;
+        let src = clip.read(
+            store,
+            (from - clip.start) as usize,
+            (to - from) as usize,
+            false,
+            t.joined(clip),
+        )?;
         let mono = src.len() == 1;
         let o = from as usize - start;
         for (c, oc) in out.iter_mut().enumerate() {
@@ -752,28 +969,6 @@ fn add_voice_track(
         }
     }
     Ok(())
-}
-
-/// Reads `frames` frames from `seq` starting at `from`, wrapping round to the start at the end.
-fn read_looped(
-    store: &BlockStore,
-    seq: &Sequence,
-    from: usize,
-    frames: usize,
-) -> Result<Vec<Vec<f32>>> {
-    let n = seq.len();
-    let mut out = vec![Vec::with_capacity(frames); seq.channels as usize];
-    let mut pos = from % n;
-    let mut left = frames;
-    while left > 0 {
-        let take = (n - pos).min(left);
-        for (o, part) in out.iter_mut().zip(seq.read(store, pos, pos + take)?) {
-            o.extend(part);
-        }
-        left -= take;
-        pos = 0;
-    }
-    Ok(out)
 }
 
 /// Mix undo/redo. Every change is compared with the last recorded state; mute and solo are

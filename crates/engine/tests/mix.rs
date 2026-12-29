@@ -7,7 +7,7 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use cutnduck_engine::mix::{Mix, MixHistory, MixParams, OutputNormalization, TrackKind};
+use cutnduck_engine::mix::{Mix, MixHistory, MixParams, OutputNormalization, TrackKind, Trim};
 use cutnduck_engine::player::{Controller, MixSource, SequenceSource};
 use cutnduck_engine::seq::Sequence;
 use cutnduck_engine::store::BlockStore;
@@ -370,6 +370,192 @@ fn splitting_clips_changes_nothing_that_is_heard() {
     assert_eq!(mix.len(), len);
     let d = max_diff(&render_in_pieces(&mix, &st, mix.len()), &before);
     assert_eq!(d, 0.0, "split clips sound exactly like the whole ones");
+}
+
+/// A mix with one music clip and no fades or ducking, so its audio is heard as it is.
+fn one_clip(st: &BlockStore, d: &[Vec<f32>]) -> (Mix, u64) {
+    let mut mix = Mix::new(SR);
+    (mix.params.fade_in_s, mix.params.fade_out_s) = (0.0, 0.0);
+    let t = mix.add_track(TrackKind::Music, "m").unwrap();
+    let seq = Sequence::from_samples(st, SR, d).unwrap();
+    let id = mix.add_clip(t, seq, "c", Some(0), 0, None).unwrap();
+    (mix, id)
+}
+
+const FADE: usize = 144; // 3 ms
+
+fn trim(skip: usize, cut: usize, looped: Option<usize>) -> Trim {
+    Trim {
+        skip,
+        cut,
+        looped,
+        phase: 0,
+    }
+}
+
+#[test]
+fn trimmed_clips_play_only_what_is_left_and_fade_where_they_are_cut() {
+    let (_d, st) = store();
+    let d = music(2.0, 110.0);
+    let (mut mix, id) = one_clip(&st, &d);
+    mix.clip_mut(id)
+        .unwrap()
+        .set_trim(trim(20_000, 30_000, None), true);
+    let len = 96_000 - 50_000;
+    assert_eq!(mix.len(), len);
+    let whole = render_in_pieces(&mix, &st, len);
+    for piece in [777, 4801] {
+        assert_eq!(max_diff(&render_in_pieces(&mix, &st, piece), &whole), 0.0);
+    }
+    for (o, s) in whole.iter().zip(&d) {
+        assert_eq!(o[FADE..len - FADE], s[20_000 + FADE..20_000 + len - FADE]);
+        assert!(o[0].abs() <= s[20_000].abs() * 0.01 && o[len - 1].abs() < 0.01);
+    }
+    // pulled out again: all of it, untouched
+    mix.clip_mut(id).unwrap().set_trim(Trim::default(), true);
+    assert_eq!(render_in_pieces(&mix, &st, 96_000), d);
+}
+
+#[test]
+fn a_clip_longer_than_its_audio_repeats_it() {
+    let (_d, st) = store();
+    let d = music(1.0, 110.3);
+    let (mut mix, id) = one_clip(&st, &d);
+    // all of the audio: the repeats follow exactly, for audio made to loop
+    mix.clip_mut(id)
+        .unwrap()
+        .set_trim(trim(0, 0, Some(120_000)), true);
+    let out = render_in_pieces(&mix, &st, 7001);
+    assert_eq!(out[0].len(), 120_000);
+    for i in 0..120_000 - FADE {
+        assert_eq!(out[0][i], d[0][i % 48_000], "{i}");
+    }
+    // without its beginning: only the rest repeats, and the join has no jump
+    mix.clip_mut(id)
+        .unwrap()
+        .set_trim(trim(10_123, 0, Some(100_000)), true);
+    let out = render_in_pieces(&mix, &st, 100_000);
+    for piece in [100, 7001] {
+        assert_eq!(max_diff(&render_in_pieces(&mix, &st, piece), &out), 0.0);
+    }
+    let part = 48_000 - 10_123;
+    let step = |v: &[f32]| v.windows(2).fold(0f32, |m, w| m.max((w[1] - w[0]).abs()));
+    let usual = step(&d[0]);
+    for seam in [part, 2 * part] {
+        assert_eq!(out[0][seam..seam + 1000], d[0][10_123..11_123]);
+        let s = step(&out[0][seam - FADE - 5..seam + 5]);
+        assert!(s < usual * 1.6, "a jump of {s} at {seam}, usually {usual}");
+    }
+    // a voice track never repeats
+    let c = mix.clip_mut(id).unwrap();
+    c.set_trim(trim(10_123, 0, Some(100_000)), false);
+    assert_eq!(c.len(), part);
+}
+
+#[test]
+fn a_looping_track_repeats_the_trimmed_part() {
+    let (_d, st) = store();
+    let d = music(1.0, 110.3);
+    let (mut mix, id) = one_clip(&st, &d);
+    let v = mix.add_track(TrackKind::Voice, "v").unwrap();
+    let quiet = Sequence::from_samples(&st, SR, &[vec![0.0; 96_000]]).unwrap();
+    mix.add_clip(v, quiet, "v", Some(0), 0, None).unwrap();
+    mix.params.tail_s = 0.0;
+    mix.tracks[0].loop_last = true;
+    mix.clip_mut(id)
+        .unwrap()
+        .set_trim(trim(0, 18_000, None), true);
+    let out = render_in_pieces(&mix, &st, 5000);
+    for k in 1..3 {
+        let a = k * 30_000 + FADE;
+        assert_eq!(out[0][a..a + 20_000], d[0][FADE..FADE + 20_000], "pass {k}");
+    }
+    let step = |v: &[f32]| v.windows(2).fold(0f32, |m, w| m.max((w[1] - w[0]).abs()));
+    assert!(
+        step(&out[0]) < step(&d[0]) * 1.6,
+        "no jump where it repeats"
+    );
+}
+
+#[test]
+fn splitting_trimmed_and_repeated_clips_changes_nothing_that_is_heard() {
+    let (_d, st) = store();
+    let d = music(1.0, 110.3);
+    for (t, cuts) in [
+        (trim(5000, 7000, None), vec![10_000, 20_000]),
+        (trim(0, 0, Some(130_000)), vec![20_000, 60_000, 110_000]),
+        (trim(9000, 0, Some(130_000)), vec![20_000, 60_000, 110_000]),
+    ] {
+        let (mut mix, id) = one_clip(&st, &d);
+        mix.clip_mut(id).unwrap().set_trim(t, true);
+        let before = render_in_pieces(&mix, &st, 4801);
+        let mut last = id;
+        for at in cuts {
+            last = mix.split_clip(last, at).unwrap();
+        }
+        assert_eq!(
+            max_diff(&render_in_pieces(&mix, &st, 4801), &before),
+            0.0,
+            "{t:?}"
+        );
+        // moved away from its neighbour, a part fades at the cut instead of clicking
+        mix.clip_mut(last).unwrap().start += 100;
+        let at = mix.clip_mut(last).unwrap().start as usize;
+        assert!(render_in_pieces(&mix, &st, 4801)[0][at].abs() < 0.01);
+        // and the hidden audio can be pulled out again
+        mix.clip_mut(last).unwrap().set_trim(Trim::default(), true);
+        assert_eq!(mix.clip_mut(last).unwrap().len(), 48_000);
+    }
+}
+
+#[test]
+fn impossible_trims_are_made_to_fit() {
+    let (_d, st) = store();
+    let (mut mix, id) = one_clip(&st, &music(1.0, 110.0));
+    let big = usize::MAX;
+    for t in [
+        trim(big, big, None),
+        trim(big, 0, Some(big)),
+        trim(47_999, 5, Some(0)),
+        Trim {
+            phase: big,
+            ..trim(0, 0, Some(60_000))
+        },
+    ] {
+        let c = mix.clip_mut(id).unwrap();
+        c.set_trim(t, true);
+        assert!(
+            !c.is_empty() && c.trim.skip + c.trim.cut < 48_000,
+            "{:?}",
+            c.trim
+        );
+        let duck = mix.ducking(&st).map(|_| ());
+        if mix.len() < 100_000 {
+            duck.unwrap();
+            render_in_pieces(&mix, &st, 9000);
+        }
+    }
+    // "longer" than the audio by nothing is just the audio
+    let c = mix.clip_mut(id).unwrap();
+    c.set_trim(trim(0, 0, Some(48_000)), true);
+    assert_eq!(c.trim, Trim::default());
+}
+
+#[test]
+fn an_edited_version_keeps_the_trim_only_when_it_still_fits() {
+    let (_d, st) = store();
+    let (mut mix, id) = one_clip(&st, &music(1.0, 110.0));
+    let seq = |s: f64| Sequence::from_samples(&st, SR, &music(s, 220.0)).unwrap();
+    let c = mix.clip_mut(id).unwrap();
+    c.set_trim(trim(1000, 2000, None), true);
+    assert_eq!(c.heard_audio().unwrap().len(), 45_000);
+    c.replace_audio(seq(1.0));
+    assert_eq!(c.trim, trim(1000, 2000, None));
+    c.replace_audio(seq(0.5));
+    assert_eq!((c.trim, c.len()), (Trim::default(), 24_000));
+    c.set_trim(trim(100, 0, Some(90_000)), true);
+    c.replace_audio(seq(0.4));
+    assert_eq!((c.trim, c.len()), (trim(0, 0, Some(90_000)), 90_000));
 }
 
 #[test]

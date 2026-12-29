@@ -24,7 +24,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::error::ProjectProblem;
-use crate::mix::{Clip, Mix, MixParams, Track, TrackKind};
+use crate::mix::{Clip, Mix, MixParams, Track, TrackKind, Trim};
 use crate::seq::Piece;
 use crate::store::BlockStore;
 use crate::wav::{self, WavFormat};
@@ -41,7 +41,8 @@ pub fn name_without_extension(name: &str) -> &str {
 }
 
 /// Project file format version, raised when the layout changes.
-pub const VERSION: u32 = 1;
+/// (2: clips with trimmed edges or made longer by repeating.)
+pub const VERSION: u32 = 2;
 
 const FILE: &str = "project.json";
 const AUDIO: &str = "audio";
@@ -83,6 +84,12 @@ struct ClipFile {
     source: Option<String>,
     /// File in `audio/`.
     audio: String,
+    #[serde(default, skip_serializing_if = "is_whole")]
+    trim: Trim,
+}
+
+fn is_whole(t: &Trim) -> bool {
+    *t == Trim::default()
 }
 
 /// Who has a project open.
@@ -168,14 +175,17 @@ impl Project {
                         seq
                     }
                 };
-                clips.push(Clip {
+                let mut clip = Clip {
                     id: c.id,
                     name: c.name,
                     audio,
                     start: c.start,
                     gain_db: c.gain_db,
                     source: c.source,
-                });
+                    trim: Trim::default(),
+                };
+                clip.set_trim(c.trim, t.kind == TrackKind::Music);
+                clips.push(clip);
             }
             tracks.push(Track {
                 id: t.id,
@@ -317,6 +327,7 @@ impl Project {
                     gain_db: c.gain_db,
                     source: c.source.clone(),
                     audio: file,
+                    trim: c.trim,
                 });
             }
             tracks.push(TrackFile {
@@ -330,8 +341,12 @@ impl Project {
                 clips,
             });
         }
+        // a program that does not know trims would play all of every clip: only a project
+        // without them is written as one it can open
+        let mut clips = mix.tracks.iter().flat_map(|t| &t.clips);
+        let whole = clips.all(|c| is_whole(&c.trim));
         let file = ProjectFile {
-            version: VERSION,
+            version: if whole { 1 } else { VERSION },
             sample_rate: mix.sample_rate,
             params: mix.params,
             tracks,
