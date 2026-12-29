@@ -25,7 +25,7 @@ All of the code, the texts and these guides were written by an AI model (Claude,
 
 ## Installing
 
-Download the newest version from [Releases](../../releases). What changed in each is in [CHANGELOG.md](CHANGELOG.md). From the version after 0.2.0 on, the program can tell you when there is a newer one; you install it the same way, over the old one.
+Download the newest version from [Releases](../../releases). What changed in each is in [CHANGELOG.md](CHANGELOG.md). From 0.3.0 on, the program can tell you when there is a newer one; you install it the same way, over the old one.
 
 - **Windows 11:** run the installer. It is not signed, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*.
 - **Linux (experimental):** a `.deb` package for Ubuntu 22.04, Debian 12 and newer, and systems based on them, on 64-bit Intel and AMD computers. Install it with

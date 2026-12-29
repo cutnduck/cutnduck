@@ -1,11 +1,18 @@
 # Changes
 
-## Next version
+## 0.3.0
 
 - **Trim clips in the mix** by dragging their edges. The hidden audio stays in the clip and can be pulled out again, also after a split.
 - **Repeat music** by pulling the right edge of a clip past the end of its audio. Dashed lines show where it starts again, also on tracks with *loop* on.
 - **New versions:** the program can look for them once a day and says so when there is one. It asks first; the switch and a **Check now** button are in the settings.
 - Projects with trimmed or repeated clips need this version. Others still open in 0.2.0.
+
+**Downloads**
+
+- **Windows 11:** `CutnDuck_0.3.0_x64-setup.exe`. The installer is not signed, so Windows may warn about an unknown publisher: choose *More info*, then *Run anyway*.
+- **Linux (experimental):** `cutnduck_0.3.0_amd64.deb`, for Ubuntu 22.04, Debian 12 and newer. Install it with `sudo apt install ./cutnduck_0.3.0_amd64.deb`.
+
+Install it over the old version; projects and settings stay.
 
 ## 0.2.0
 
