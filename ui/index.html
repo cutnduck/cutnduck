@@ -1692,7 +1692,7 @@ function mixDraw() {
     for (const c of t.clips) {
       const x0 = x(c.start), x1 = x(clipEnd(c)); if (x1 < 0 || x0 > W) continue;
       g.fillStyle = col.text; g.save(); g.beginPath(); g.rect(x0, top, Math.max(0, x1 - x0), LANE); g.clip();
-      const times = c.trim.looped ? `  ↻ ${(c.trim.looped / clipPart(c)).toLocaleString(LOCALE, { maximumFractionDigits: 1 })}×` : '';
+      const times = c.trim.phase + c.trim.looped > clipPart(c) ? `  ↻ ${(c.trim.looped / clipPart(c)).toLocaleString(LOCALE, { maximumFractionDigits: 1 })}×` : '';
       const size = M.drag?.type === 'edge' && M.drag.moved && c === M.sel ? `  ↔ ${fmt(clipLen(c) / sr)}` : '';
       g.fillText(`${c.name}  @ ${fmt(Math.max(0, c.start) / sr)}${times}${size}`, Math.max(x0, 0) + 5, top + 15); g.restore();
     }
@@ -1855,7 +1855,7 @@ $('#kSplit').onclick = splitClip;
 // open a mix clip in the editor; "Send to mix" then replaces this clip and keeps its position
 function editClip(c) {
   if (!c) return;
-  const other = E.fileId !== (c.srcId ?? 'clip' + c.id) || E.srcAkey !== editKey(c);
+  const other = !c.srcId || E.fileId !== c.srcId || E.srcAkey !== editKey(c);
   if (edUnsent() && other &&
       !confirm(txt('mix.discardEdits.ask', { name: E.name, other: c.name }))) return;
   stopPlay();
@@ -2486,6 +2486,7 @@ window.addEventListener('keydown', ev => {
     else if (mod && (k === 'y' || (k === 'z' && ev.shiftKey))) { ev.preventDefault(); mixRestore(true); }
     else if (k === 'delete' || k === 'backspace') { ev.preventDefault(); removeClip(); }
     else if (k === 's' && !mod && !ev.altKey && tab === 'mix') { ev.preventDefault(); splitClip(); }
+  if (M.drag) { if (k !== 'alt') ev.preventDefault(); return; } // the mouse holds a clip (Alt: no snapping)
     else if (ev.altKey && (k === 'arrowup' || k === 'arrowdown')) { ev.preventDefault(); moveTrack(M.selT, M.selT + (k === 'arrowup' ? -1 : 1)); }
     else if (k === 'arrowleft' || k === 'arrowright') { ev.preventDefault(); nudgeClip((k === 'arrowleft' ? -1 : 1) * (ev.shiftKey ? 0.1 : 0.01)); }
     return;

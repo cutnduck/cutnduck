@@ -21,7 +21,7 @@ use cutnduck_engine::seq::Sequence;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::api::{App, Inner, Res, arg, e, f32_bytes, num, opt};
+use crate::api::{App, Inner, Res, arg, e, f32_bytes, new_source, num, opt};
 
 /// Rendering results for one version of the mix.
 pub struct MixCache {
@@ -179,13 +179,13 @@ impl App {
                 let name: String = arg(args, "name")?;
                 let place = Placement::from_args(args)?;
                 let (seq, _) = self.ed_snapshot()?;
-                let (source, ed_ver) = {
+                let (source, opened, ed_ver) = {
                     let g = self.lock();
-                    (g.ed_source.clone(), g.ed_ver)
+                    (g.ed_source.clone(), g.ed_opened.clone(), g.ed_ver)
                 };
                 let _b = self.busy();
                 let seq = self.to_mix_rate(seq)?;
-                let r = self.mix_insert(seq, &name, Some(source), &place)?;
+                let r = self.mix_insert(seq, &name, Some((source, opened)), &place)?;
                 self.lock().ed_done_ver = Some(ed_ver); // the edit lives on in the mix
                 Ok(r)
             })(),
@@ -230,19 +230,23 @@ impl App {
             "edOpenClip" => (|| {
                 let id: u64 = arg(args, "id")?;
                 let name: String = arg(args, "name")?;
-                let (clip, source) = {
+                let (heard, from) = {
                     let mut g = self.lock();
-                    let m = &mut g.wsm().state.mix;
-                    let c = m.clip_mut(id).ok_or_else(|| txt("err.mix.noClip"))?;
+                    let st = &mut g.wsm().state;
+                    let gone = || txt("err.mix.noClip");
                     // the link back to this clip (not an undo step of its own)
-                    let source = c.source.get_or_insert_with(|| format!("clip{id}")).clone();
+                    if st.mix.clip_mut(id).ok_or_else(gone)?.source.is_none() {
+                        st.mix_history.link_source(&mut st.mix, id, &new_source());
+                    }
+                    let c = st.mix.clip_mut(id).ok_or_else(gone)?;
+                    let source = c.source.clone().unwrap_or_default();
                     // what is heard: the trimmed part, once if it repeats
-                    (c.heard_audio().map_err(e)?, source)
+                    (c.heard_audio().map_err(e)?, (c.clone(), source))
                 };
                 Ok(self.ed_install_from(
-                    cutnduck_engine::doc::Document::new(name, clip),
+                    cutnduck_engine::doc::Document::new(name, heard),
                     None,
-                    Some(source),
+                    Some(from),
                 ))
             })(),
             _ => return None,
@@ -445,10 +449,11 @@ impl App {
         &self,
         seq: Sequence,
         name: &str,
-        source: Option<String>,
+        from_editor: Option<(String, Option<Clip>)>,
         place: &Placement,
     ) -> Res<Value> {
         self.stop();
+        let (source, opened) = from_editor.unzip();
         let mut g = self.lock();
         let mix = &mut g.wsm().state.mix;
         let existing = source.as_ref().and_then(|s| {
@@ -460,7 +465,7 @@ impl App {
         });
         let id = if let Some(id) = existing {
             let c = mix.clip_mut(id).expect("found above");
-            c.replace_audio(seq);
+            c.replace_audio(seq, opened.flatten().as_ref());
             c.name = name.to_string();
             id
         } else {
@@ -655,5 +660,178 @@ impl Source for LiveMix {
     fn render(&mut self, start: usize, end: usize) -> cutnduck_engine::Result<Vec<Vec<f32>>> {
         self.mix.gain = f64::from_bits(self.gain.load(Ordering::Acquire));
         self.mix.render(start, end)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cutnduck_engine::doc::Document;
+    use cutnduck_engine::workspace::Workspace;
+
+    use super::*;
+
+    fn app(root: &Path) -> App {
+        App::with_workspace(Workspace::new(root).unwrap(), Default::default())
+    }
+
+    /// Opens a clip of `n` frames, all of them `level`, in the editor.
+    fn open(app: &App, name: &str, n: usize, level: f32) {
+        let seq = Sequence::from_samples(&app.store(), 48_000, &[vec![level; n]]).unwrap();
+        app.ed_install(Document::new(name, seq), None);
+    }
+
+    fn send(app: &App, name: &str) {
+        let r = app.mix_call("mixAddEditor", &json!({ "name": name, "selected": 0 }));
+        r.unwrap().unwrap();
+    }
+
+    fn clips(app: &App) -> Vec<Clip> {
+        let g = app.lock();
+        let m = &g.ws().state.mix;
+        m.tracks.iter().flat_map(|t| t.clips.clone()).collect()
+    }
+
+    /// (name, start, length) of every clip.
+    fn layout(app: &App) -> Vec<(String, i64, usize)> {
+        let of = |c: Clip| (c.name.clone(), c.start, c.len());
+        clips(app).into_iter().map(of).collect()
+    }
+
+    #[test]
+    fn a_new_recording_never_replaces_a_clip_of_a_reopened_project() {
+        // `old`: the names the clips had up to 0.3.0
+        for old in [false, true] {
+            let d = tempfile::tempdir().unwrap();
+            let path = json!({ "path": d.path().join("audycja.cutnduck") });
+            {
+                let a = app(&d.path().join("one"));
+                open(&a, "a", 10_000, 0.1);
+                send(&a, "a");
+                send(&a, "a2"); // the same content again: still one clip
+                assert_eq!(clips(&a).len(), 1);
+                if old {
+                    a.lock().wsm().state.mix.tracks[0].clips[0].source = Some("doc1".into());
+                }
+                a.proj_call("projSaveAs", &path).unwrap().unwrap();
+            }
+            let b = app(&d.path().join("two"));
+            b.proj_call("projOpen", &path).unwrap().unwrap();
+            open(&b, "b", 20_000, 0.2);
+            send(&b, "b");
+            b.proj_call("projSave", &json!({})).unwrap().unwrap();
+
+            let c = app(&d.path().join("three"));
+            c.proj_call("projOpen", &path).unwrap().unwrap();
+            let all = clips(&c);
+            assert_eq!(all.len(), 2, "old names: {old}");
+            for (clip, (name, n, level)) in
+                all.iter().zip([("a2", 10_000, 0.1), ("b", 20_000, 0.2)])
+            {
+                let audio = clip.audio.read(&c.store(), 0, clip.audio.len()).unwrap();
+                assert_eq!((clip.name.as_str(), &audio[0]), (name, &vec![level; n]));
+            }
+        }
+    }
+
+    #[test]
+    fn a_trimmed_clip_opened_from_the_mix_comes_back_in_its_place() {
+        let d = tempfile::tempdir().unwrap();
+        let a = app(d.path());
+        open(&a, "a", 50_000, 0.1);
+        send(&a, "a");
+        let (id, start) = {
+            let mut g = a.lock();
+            let c = &mut g.wsm().state.mix.tracks[0].clips[0];
+            c.set_trim(
+                Trim {
+                    skip: 10_000,
+                    cut: 5000,
+                    ..Trim::default()
+                },
+                false,
+            );
+            (c.id, c.start)
+        };
+        a.mix_call("edOpenClip", &json!({ "id": id, "name": "a" }))
+            .unwrap()
+            .unwrap();
+        // the end is hidden further in the mix meanwhile; the editor cuts the middle
+        a.lock().wsm().state.mix.tracks[0].clips[0].trim.cut += 1000;
+        {
+            let mut g = a.lock();
+            let doc = &mut g.wsm().state.documents[0];
+            assert_eq!(doc.current.len(), 35_000);
+            doc.current = doc.current.splice(5000, 15_000, Vec::new()).unwrap();
+        }
+        send(&a, "a, edited");
+        assert_eq!(layout(&a), [("a, edited".to_string(), start, 24_000)]);
+        assert_eq!(clips(&a)[0].trim.cut, 1000);
+    }
+
+    #[test]
+    fn a_clip_opened_from_one_project_never_replaces_one_in_another() {
+        let d = tempfile::tempdir().unwrap();
+        let path = |n: &str| json!({ "path": d.path().join(n) });
+        // two projects with the same source name in both, as after "Save as" or from 0.3.0
+        for (dir, name, n) in [("one", "a", 10_000), ("two", "b", 20_000)] {
+            let a = app(&d.path().join(dir));
+            open(&a, name, n, 0.1);
+            send(&a, name);
+            a.lock().wsm().state.mix.tracks[0].clips[0].source = Some("doc1".into());
+            a.proj_call("projSaveAs", &path(&format!("{name}.cutnduck")))
+                .unwrap()
+                .unwrap();
+        }
+        let a = app(&d.path().join("three"));
+        for (cmd, args, left) in [
+            ("projOpen", path("b.cutnduck"), vec!["b", "a"]),
+            ("projNew", json!({}), vec!["a"]),
+        ] {
+            a.proj_call("projOpen", &path("a.cutnduck"))
+                .unwrap()
+                .unwrap();
+            let id = clips(&a)[0].id;
+            a.mix_call("edOpenClip", &json!({ "id": id, "name": "a" }))
+                .unwrap()
+                .unwrap();
+            a.proj_call(cmd, &args).unwrap().unwrap();
+            send(&a, "a");
+            let names: Vec<_> = clips(&a).into_iter().map(|c| c.name).collect();
+            assert_eq!(names, left, "{cmd}");
+        }
+    }
+
+    #[test]
+    fn one_part_of_a_split_clip_is_edited_without_the_other() {
+        let d = tempfile::tempdir().unwrap();
+        let a = app(d.path());
+        open(&a, "a", 50_000, 0.1);
+        send(&a, "a");
+        let (id, start) = (clips(&a)[0].id, clips(&a)[0].start);
+        let split = json!({ "id": id, "at": start + 30_000 });
+        a.mix_call("mixSplit", &split).unwrap().unwrap();
+        a.mix_call("edOpenClip", &json!({ "id": id, "name": "a" }))
+            .unwrap()
+            .unwrap();
+        // the editor has the first part only; 10 000 frames are cut out of it
+        let shorter = |s: &Sequence| s.splice(5000, 15_000, Vec::new()).unwrap();
+        {
+            let mut g = a.lock();
+            let doc = &mut g.wsm().state.documents[0];
+            assert_eq!(doc.current.len(), 30_000);
+            doc.current = shorter(&doc.current);
+        }
+        send(&a, "a, edited");
+        assert_eq!(
+            layout(&a),
+            [
+                ("a, edited".to_string(), start, 20_000),
+                ("a".to_string(), start + 30_000, 20_000)
+            ]
+        );
+        // whatever is opened next has nothing to do with it
+        open(&a, "b", 1000, 0.2);
+        send(&a, "b");
+        assert_eq!(clips(&a).len(), 3);
     }
 }

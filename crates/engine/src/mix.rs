@@ -107,8 +107,17 @@ impl Clip {
             self.trim = Trim::default();
             return;
         }
-        let skip = trim.skip.min(n - 1);
-        let cut = trim.cut.min(n - 1 - skip);
+        let mut skip = trim.skip.min(n - 1);
+        let mut cut = trim.cut.min(n - 1 - skip);
+        if let Some(len) = trim.looped.filter(|_| !may_loop) {
+            // a piece that does not get to the second pass stays as it is
+            let part = n - skip - cut;
+            let phase = trim.phase % part;
+            if (1..=part - phase).contains(&len) {
+                skip += phase;
+                cut = n - skip - len;
+            }
+        }
         self.trim = Trim {
             skip,
             cut,
@@ -117,16 +126,36 @@ impl Clip {
         };
         if let Some(len) = trim.looped.filter(|_| may_loop) {
             let max = MAX_LOOPED_SECS * self.audio.sample_rate as usize;
+            let len = len.clamp(1, max);
             self.trim.phase = trim.phase % self.part();
-            self.trim = self.section(0, len.clamp(1, max));
+            self.trim.looped = Some(len);
+            self.trim = self.section(0, len);
         }
+    }
+
+    /// Frames before the end of a pass where what comes before the beginning is faded in.
+    fn lead_in(&self) -> usize {
+        if self.trim.cut > 0 {
+            return 0;
+        }
+        self.trim.skip.min(self.part() / 2).min(self.fade())
+    }
+
+    fn fade(&self) -> usize {
+        (self.audio.sample_rate as f64 * TRIM_FADE_SECS).round() as usize
     }
 
     /// The trim that gives `len` frames of what is heard, from `from` on.
     fn section(&self, from: usize, len: usize) -> Trim {
         let part = self.part();
         let pos = (self.trim.phase + from) % part;
-        if pos + len <= part {
+        // a piece of a repeating clip that reaches into the crossfade before the next pass
+        // still "repeats": a plain one would not know what is faded in there
+        let plain_to = match self.trim.looped {
+            Some(_) => part - self.lead_in(),
+            None => part,
+        };
+        if pos + len <= plain_to {
             let skip = self.trim.skip + pos;
             Trim {
                 skip,
@@ -143,29 +172,102 @@ impl Clip {
         }
     }
 
-    /// Puts an edited version of the audio in the clip's place. One of the same length keeps
-    /// the trimmed edges; any other is heard from its beginning to its end. A clip made longer
-    /// by repeating keeps its length.
-    pub fn replace_audio(&mut self, audio: Sequence) {
-        let same = audio.len() == self.audio.len();
-        self.audio = audio;
-        let trim = if same {
-            self.trim
-        } else {
-            Trim {
-                skip: 0,
-                cut: 0,
-                ..self.trim
+    /// Puts an edited version of the audio in the clip's place. What was hidden stays hidden,
+    /// wherever it is in the edited version, and a clip made longer by repeating keeps its
+    /// length. Where an edge cannot be found again (the audio around it was both changed and
+    /// shortened), everything is heard from the last place known, and the clip begins that much
+    /// earlier, so that the rest keeps its place in the mix.
+    ///
+    /// `opened`: the clip the edited version was made from, as it was when the editor opened it
+    /// (then the editor had only the part that was heard); None: the editor has all of it.
+    pub fn replace_audio(&mut self, audio: Sequence, opened: Option<&Clip>) {
+        self.trim = self.plain_trim();
+        // from here on, `self.audio` is what the editor began with
+        if let Some(o) = opened.filter(|o| o.audio == self.audio)
+            && let Ok(heard) = o.heard_audio()
+        {
+            let (then, now) = (o.plain_trim(), self.trim);
+            let n = self.audio.len();
+            if now.skip >= n - then.cut || then.skip >= n - now.cut {
+                // it plays another part of the audio by now: all of the edited version is heard
+                self.audio = audio;
+                return self.set_trim(Trim::default(), true);
             }
-        };
-        self.set_trim(trim, true);
+            // what was pulled out since is not in the edited version
+            if now.looped.is_none() {
+                self.start += then.skip.saturating_sub(now.skip) as i64;
+            }
+            self.audio = heard;
+            self.set_trim(
+                Trim {
+                    skip: now.skip.saturating_sub(then.skip),
+                    cut: now.cut.saturating_sub(then.cut),
+                    ..now
+                },
+                true,
+            );
+        }
+        let (old, trim) = (std::mem::replace(&mut self.audio, audio), self.trim);
+        let (n, new_n) = (old.len(), self.audio.len());
+        if n == new_n {
+            return self.set_trim(trim, true);
+        }
+        let mut skip = 0;
+        if trim.skip > 0 {
+            skip = match old.follow(&self.audio, trim.skip, true) {
+                Ok(at) => at,
+                Err(near) => {
+                    let mut at = near.new.0;
+                    if trim.looped.is_none() {
+                        // no earlier than the beginning of the mix: the rest stays hidden
+                        let more = trim.skip - near.old.0;
+                        let room = more.min(self.start.max(0) as usize);
+                        self.start -= room as i64;
+                        at += more - room;
+                    }
+                    at
+                }
+            };
+        }
+        let mut end = new_n;
+        if trim.cut > 0 {
+            end = old
+                .follow(&self.audio, n - trim.cut, false)
+                .unwrap_or_else(|near| near.new.1);
+        }
+        if skip >= end {
+            // nothing of what was heard is left: all of the new version is
+            (skip, end) = (0, new_n);
+        }
+        self.set_trim(
+            Trim {
+                skip,
+                cut: new_n - end,
+                ..trim
+            },
+            true,
+        );
+    }
+
+    /// The trim without the repeats when it does not get to the second pass (a piece split off
+    /// close to where the clip repeats).
+    fn plain_trim(&self) -> Trim {
+        if self.is_empty() || self.trim.phase + self.len() > self.part() {
+            return self.trim;
+        }
+        Trim {
+            skip: self.first_frame(),
+            cut: self.audio.len() - self.last_frame(),
+            looped: None,
+            phase: 0,
+        }
     }
 
     /// The audio that is heard, once if it repeats: what the editor opens.
     pub fn heard_audio(&self) -> Result<Sequence> {
-        let a = self.trim.skip;
+        let t = self.plain_trim();
         Ok(Sequence {
-            pieces: self.audio.slice(a, a + self.part())?,
+            pieces: self.audio.slice(t.skip, self.audio.len() - t.cut)?,
             ..self.audio.clone()
         })
     }
@@ -206,7 +308,7 @@ impl Clip {
             }
             pos = 0;
         }
-        let fade = (self.audio.sample_rate as f64 * TRIM_FADE_SECS).round() as usize;
+        let fade = self.fade();
         let to = from + frames;
 
         // where it starts again, the hidden audio next to the edge is crossfaded in: what came
@@ -215,7 +317,7 @@ impl Clip {
         let (before, after) = if cut > 0 {
             (0, fade.min(cut).min(part / 2))
         } else {
-            (fade.min(skip).min(part / 2), 0)
+            (self.lead_in(), 0)
         };
         if before + after > 0 {
             // the first seam whose crossfade ends after `from`
@@ -286,9 +388,16 @@ impl Track {
     /// Does the audio of `c` go on without a break in the clip before it and after it?
     fn joined(&self, c: &Clip) -> (bool, bool) {
         let follows = |a: &Clip, b: &Clip| {
+            // `a` ends with a whole pass and `b` begins the next one
+            let next_pass = || {
+                a.trim.looped.is_some()
+                    && a.trim.cut == 0
+                    && a.last_frame() == a.audio.len()
+                    && b.first_frame() == a.trim.skip
+            };
             a.id != b.id
                 && a.end() == b.start
-                && a.last_frame() == b.first_frame()
+                && (a.last_frame() == b.first_frame() || next_pass())
                 && a.audio == b.audio
         };
         (
@@ -1008,6 +1117,36 @@ impl MixHistory {
             self.redo.clear();
         }
         self.last = Some(mix.clone());
+    }
+
+    /// Notes where clip `id` of `mix` came from (it had no source yet) in the mix and in every
+    /// recorded state that has the clip with the same audio, trimmed or not. Not where the clip
+    /// is split, or not split yet: a part is not the whole. Not a change of the mix: nothing to
+    /// undo, and undo or redo does not lose it.
+    pub fn link_source(&mut self, mix: &mut Mix, id: u64, source: &str) {
+        let Some(now) = mix.clip_mut(id).map(|c| c.clone()) else {
+            return;
+        };
+        // the clips that have this audio: a split adds one
+        let sharing = |m: &Mix| -> Vec<u64> {
+            let clips = m.tracks.iter().flat_map(|t| &t.clips);
+            let mut ids: Vec<u64> = clips
+                .filter(|c| c.audio == now.audio)
+                .map(|c| c.id)
+                .collect();
+            ids.sort_unstable();
+            ids
+        };
+        let here = sharing(mix);
+        let states = self.undo.iter_mut().chain(&mut self.redo);
+        for m in states.chain(&mut self.last).chain([mix]) {
+            if sharing(m) == here
+                && let Some(c) = m.clip_mut(id)
+                && c.source.is_none()
+            {
+                c.source = Some(source.to_string());
+            }
+        }
     }
 
     pub fn undo(&mut self, mix: &mut Mix) -> bool {

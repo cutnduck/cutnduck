@@ -35,6 +35,13 @@ impl Inner {
         mix_done && self.editor_is_done() && st.recording.is_none()
     }
 
+    /// Another mix is open: what the editor holds is new to it, even if a clip there has the
+    /// same source (projects saved from one another, or with an old version).
+    fn unlink_editor(&mut self) {
+        self.ed_source = crate::api::new_source();
+        self.ed_opened = None;
+    }
+
     /// Is the clip in the editor (if any) also somewhere else: a file or the mix?
     pub(crate) fn editor_is_done(&self) -> bool {
         // a recording is in no file until exported, so even unchanged it is unfinished work
@@ -82,6 +89,7 @@ impl App {
                 st.mix_history = MixHistory::default();
                 st.project = None;
                 st.unsaved = false;
+                g.unlink_editor();
                 g.mix_ver += 1;
                 g.mix_cache = None;
                 g.wsm().changed();
@@ -109,6 +117,7 @@ impl App {
                 st.mix_history = MixHistory::default();
                 st.mix_history.record(&st.mix);
                 g.project = Some(p);
+                g.unlink_editor();
                 g.mix_ver += 1;
                 g.mix_cache = None;
                 g.wsm().project_saved(&dir).map_err(e)?;
@@ -179,7 +188,7 @@ impl App {
         g.mix_ver += 1;
         g.mix_cache = None;
         g.ed_path = None;
-        g.ed_source = format!("doc{}", g.ed_ver);
+        g.unlink_editor();
         g.ed_done_ver = None;
         g.mix_done_ver = None;
         let st = &mut g.wsm().state;

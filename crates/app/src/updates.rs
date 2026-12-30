@@ -36,8 +36,12 @@ impl Saved {
         self.auto == Some(true) && (self.checked > now || now - self.checked >= DAY)
     }
 
-    /// The version to tell about by itself.
+    /// The version to tell about by itself, which the person has to have agreed to: the
+    /// button in the settings also leaves what it found here.
     fn notice(&self, current: Version) -> Option<Version> {
+        if self.auto != Some(true) {
+            return None;
+        }
         let v = Version::parse(self.latest.as_deref()?)?;
         let skipped = self.skipped.as_deref().and_then(Version::parse);
         (v > current && Some(v) != skipped).then_some(v)
@@ -175,6 +179,7 @@ mod tests {
         let cur = Version::parse("0.3.0").unwrap();
         let n = |latest: &str, skipped: Option<&str>| {
             Saved {
+                auto: Some(true),
                 latest: Some(latest.into()),
                 skipped: skipped.map(String::from),
                 ..Saved::default()
@@ -189,5 +194,14 @@ mod tests {
         assert_eq!(n("0.3.2", Some("0.3.1")).as_deref(), Some("0.3.2"));
         assert_eq!(n("nonsense", None), None);
         assert_eq!(Saved::default().notice(cur), None);
+        // found with the button by someone who does not want to be told
+        for auto in [None, Some(false)] {
+            let s = Saved {
+                auto,
+                latest: Some("0.3.1".into()),
+                ..Saved::default()
+            };
+            assert_eq!(s.notice(cur), None, "{auto:?}");
+        }
     }
 }

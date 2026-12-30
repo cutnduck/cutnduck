@@ -1,5 +1,15 @@
 # Changes
 
+## Next version
+
+- **Fixed: a clip could be lost from a saved project.** After opening a project again, *Send to mix* could put the new recording in the place of another clip, and saving then deleted that clip's audio. Projects saved with older versions are safe with this one too.
+- A clip with trimmed edges keeps them when its edited version is sent to the mix again, and the speech stays in its place.
+- Opening a clip in the editor no longer clears *redo* in the mix, and undoing a trim no longer makes *Send to mix* add a second copy.
+- No click where repeated music is split close to the place where it starts again.
+- Keys pressed while a clip is dragged with the mouse do nothing (*S* could double the music).
+- No more notices about new versions for those who answered *No* and then used **Check now**.
+- The README explains the warning with which Edge may hold the installer back.
+
 ## 0.3.0
 
 - **Trim clips in the mix** by dragging their edges. The hidden audio stays in the clip and can be pulled out again, also after a split.

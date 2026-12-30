@@ -2,10 +2,11 @@
 //! after another. Cloning a sequence is cheap (it copies the list, not the audio), which is
 //! what makes undo cheap.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::edit::CUT_CROSSFADE_SECS;
 use crate::store::{BLOCK_FRAMES, BlockId, BlockStore};
 use crate::{Error, Result};
 
@@ -22,6 +23,14 @@ pub struct Sequence {
     pub sample_rate: u32,
     pub channels: u16,
     pub pieces: Vec<Piece>,
+}
+
+/// The places around one that is gone from an edited version, for [`Sequence::follow`]: before
+/// and after it, in the old and in the new version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Near {
+    pub old: (usize, usize),
+    pub new: (usize, usize),
 }
 
 impl Sequence {
@@ -99,6 +108,107 @@ impl Sequence {
         Ok(out)
     }
 
+    /// Where the place just before frame `at` is in `edited`, an edited version of this audio.
+    /// The two are laid side by side so that as much as possible of the same audio, in the same
+    /// order, matches (a copy pasted elsewhere does not mislead it). Err: the nearest places
+    /// that match, when what is between them was both changed and made longer or shorter.
+    /// `begins`: something heard begins there (else it ends there); audio put in at the very
+    /// place then counts as heard.
+    pub fn follow(
+        &self,
+        edited: &Sequence,
+        at: usize,
+        begins: bool,
+    ) -> std::result::Result<usize, Near> {
+        // both cut up at the same places of each block, so that two parts are the same or
+        // have nothing in common
+        let mut marks: HashMap<BlockId, BTreeSet<u32>> = HashMap::new();
+        for p in self.pieces.iter().chain(&edited.pieces) {
+            marks
+                .entry(p.block)
+                .or_default()
+                .extend([p.off, p.off + p.len]);
+        }
+        let mut pos = 0;
+        for p in &self.pieces {
+            if (pos..pos + p.len as usize).contains(&at) {
+                let m = marks.entry(p.block).or_default();
+                m.insert(p.off + (at - pos) as u32);
+            }
+            pos += p.len as usize;
+        }
+        let parts = |s: &Sequence| -> Vec<Piece> {
+            let cut = |p: &Piece| {
+                let ends = marks[&p.block].range(p.off + 1..=p.off + p.len);
+                let (block, mut off) = (p.block, p.off);
+                ends.map(|&end| {
+                    let len = end - off;
+                    off = end;
+                    Piece {
+                        block,
+                        off: end - len,
+                        len,
+                    }
+                })
+                .collect::<Vec<_>>()
+            };
+            s.pieces.iter().flat_map(cut).collect()
+        };
+        let frames = |p: &[Piece]| p.iter().map(|p| p.len as usize).sum::<usize>();
+        let (old, new) = (parts(self), parts(edited));
+        let mut pos = 0;
+        let k = old
+            .iter()
+            .take_while(|p| {
+                pos += p.len as usize;
+                pos <= at
+            })
+            .count();
+        let back = |p: &[Piece]| p.iter().rev().copied().collect::<Vec<_>>();
+        let (old_back, new_back) = (back(&old[k..]), back(&new));
+
+        // the places in `new` that split it so that the two sides match best
+        let (left, _) = matching(&old[..k], &new);
+        let (right, _) = matching(&old_back, &new_back);
+        let score = |j: usize| left[j] + right[new.len() - j];
+        let best = (0..=new.len()).map(score).max().unwrap_or(0);
+        let mut places = (0..=new.len()).filter(|&j| score(j) == best);
+        let lo = places.next().unwrap_or(0);
+        let hi = places.next_back().unwrap_or(lo);
+        // how far from `at` the old audio matches
+        let reach = |old: &[Piece], new: &[Piece]| {
+            let (_, m) = matching(old, new);
+            let i = m.iter().position(|v| Some(v) == m.last()).unwrap_or(0);
+            frames(&old[..i])
+        };
+        let before = (reach(&old[..k], &new[..lo]), frames(&new[..lo]));
+        let after = (
+            self.len() - reach(&old_back, &new_back[..new.len() - hi]),
+            frames(&new[..hi]),
+        );
+
+        let (gap, new_gap) = (after.0 - before.0, after.1 - before.1);
+        // a cut leaves a crossfade at the join (a few, when cuts are next to each other)
+        let join = (4.0 * CUT_CROSSFADE_SECS * self.sample_rate as f64) as usize;
+        let near = if begins { before.1 } else { after.1 };
+        if before.0 == at && after.0 == at {
+            Ok(near)
+        } else if before.0 == at {
+            Ok(before.1)
+        } else if after.0 == at {
+            Ok(after.1)
+        } else if gap == new_gap {
+            Ok(before.1 + (at - before.0)) // changed in place
+        } else if new_gap <= join {
+            Ok(near)
+        } else {
+            Err(Near {
+                old: (before.0, after.0),
+                new: (before.1, after.1),
+            })
+        }
+    }
+
     /// A copy with frames `start..end` replaced by `insert`.
     pub fn splice(&self, start: usize, end: usize, insert: Vec<Piece>) -> Result<Self> {
         let len = self.len();
@@ -143,6 +253,27 @@ impl Sequence {
         }
         Ok(())
     }
+}
+
+/// The most frames of `a` and `b` that match in the same order (longest common subsequence):
+/// all of `a` with each beginning of `b`, and each beginning of `a` with all of `b`.
+fn matching(a: &[Piece], b: &[Piece]) -> (Vec<usize>, Vec<usize>) {
+    let mut row = vec![0; b.len() + 1];
+    let mut ends = vec![0];
+    for p in a {
+        let mut diagonal = 0;
+        for (j, q) in b.iter().enumerate() {
+            let up = row[j + 1];
+            row[j + 1] = if p == q {
+                diagonal + p.len as usize
+            } else {
+                up.max(row[j])
+            };
+            diagonal = up;
+        }
+        ends.push(row[b.len()]);
+    }
+    (row, ends)
 }
 
 /// Joins neighbouring pieces that continue each other inside the same block.

@@ -485,6 +485,14 @@ fn splitting_trimmed_and_repeated_clips_changes_nothing_that_is_heard() {
         (trim(5000, 7000, None), vec![10_000, 20_000]),
         (trim(0, 0, Some(130_000)), vec![20_000, 60_000, 110_000]),
         (trim(9000, 0, Some(130_000)), vec![20_000, 60_000, 110_000]),
+        // at, just before and just after the places where it repeats (every 39 000 frames)
+        (trim(9000, 0, Some(130_000)), vec![39_000]),
+        (trim(9000, 0, Some(130_000)), vec![38_999, 39_000, 39_001]),
+        (trim(9000, 0, Some(130_000)), vec![38_800, 38_900, 38_950]),
+        (trim(9000, 0, Some(130_000)), vec![39_050, 77_990, 78_000]),
+        (trim(9000, 0, Some(78_000)), vec![39_000]),
+        (trim(60, 0, Some(130_000)), vec![47_900, 47_940]),
+        (trim(0, 0, Some(130_000)), vec![47_999, 48_000, 48_001]),
     ] {
         let (mut mix, id) = one_clip(&st, &d);
         mix.clip_mut(id).unwrap().set_trim(t, true);
@@ -498,6 +506,20 @@ fn splitting_trimmed_and_repeated_clips_changes_nothing_that_is_heard() {
             0.0,
             "{t:?}"
         );
+        // the page sends every trim back: they stay as they are
+        for c in &mut mix.tracks[0].clips {
+            let t = c.trim;
+            c.set_trim(t, true);
+            assert_eq!(c.trim, t);
+            // the editor opens what is heard, once
+            let part = 48_000 - t.skip - t.cut;
+            let once = if t.phase + c.len() > part {
+                part
+            } else {
+                c.len()
+            };
+            assert_eq!(c.heard_audio().unwrap().len(), once);
+        }
         // moved away from its neighbour, a part fades at the cut instead of clicking
         mix.clip_mut(last).unwrap().start += 100;
         let at = mix.clip_mut(last).unwrap().start as usize;
@@ -542,19 +564,265 @@ fn impossible_trims_are_made_to_fit() {
 }
 
 #[test]
-fn an_edited_version_keeps_the_trim_only_when_it_still_fits() {
+fn what_was_hidden_stays_hidden_in_an_edited_version() {
+    let (_d, st) = store();
+    let d = speech(1.0, 1, 7);
+    let cut = |s: &Sequence, a: usize, b: usize| s.splice(a, b, Vec::new()).unwrap();
+    let made =
+        |n: usize| Sequence::from_samples(&st, SR, &speech(n as f64 / SR as f64, 1, 9)).unwrap();
+    let t = trim(10_000, 5000, None);
+    let clip = {
+        let mut mix = Mix::new(SR);
+        let k = mix.add_track(TrackKind::Voice, "v").unwrap();
+        let seq = Sequence::from_samples(&st, SR, &d).unwrap();
+        let id = mix.add_clip(k, seq, "c", Some(20_000), 0, None).unwrap();
+        let c = mix.clip_mut(id).unwrap();
+        c.set_trim(t, false);
+        c.clone()
+    };
+    assert_eq!(clip.start, 20_000);
+    let whole = clip.audio.clone();
+    // (edited, what is heard then, where it begins)
+    for (what, edited, heard, start) in [
+        (
+            "a word cut out",
+            cut(&whole, 20_000, 23_000),
+            (10_000, 5000),
+            20_000,
+        ),
+        (
+            "the hidden beginning too",
+            cut(&cut(&whole, 20_000, 23_000), 0, 4000),
+            (6000, 5000),
+            20_000,
+        ),
+        (
+            "across the edge",
+            cut(&whole, 8000, 12_000),
+            (8000, 5000),
+            20_000,
+        ),
+        (
+            "across the end",
+            cut(&whole, 42_000, 44_000),
+            (10_000, 4000),
+            20_000,
+        ),
+        (
+            "put in at the edge",
+            whole.splice(10_000, 10_000, made(500).pieces).unwrap(),
+            (10_000, 5000),
+            20_000,
+        ),
+        (
+            "put in at the end",
+            whole.splice(43_000, 43_000, made(500).pieces).unwrap(),
+            (10_000, 5000),
+            20_000,
+        ),
+        (
+            "changed in place around the edge",
+            cut(
+                &whole.splice(9000, 15_000, made(6000).pieces).unwrap(),
+                20_000,
+                21_000,
+            ),
+            (10_000, 5000),
+            20_000,
+        ),
+        ("same length", made(48_000), (10_000, 5000), 20_000),
+        // nothing to go by: all is heard, and what was heard before keeps its place
+        ("all changed and shorter", made(40_000), (0, 0), 10_000),
+    ] {
+        let mut c = clip.clone();
+        c.replace_audio(edited.clone(), None);
+        assert_eq!(
+            (c.trim, c.start),
+            (trim(heard.0, heard.1, None), start),
+            "{what}"
+        );
+        assert_eq!(c.audio, edited);
+    }
+    // it cannot begin before the mix: the rest of the beginning stays hidden
+    let mut c = clip.clone();
+    c.start = 3000;
+    c.replace_audio(made(40_000), None);
+    assert_eq!((c.trim, c.start), (trim(7000, 0, None), 0));
+    // all that was heard is gone
+    let mut c = clip.clone();
+    c.replace_audio(cut(&whole, 9000, 44_000), None);
+    assert_eq!(c.trim, Trim::default());
+}
+
+#[test]
+fn trimmed_edges_follow_what_the_editor_really_does() {
+    use cutnduck_engine::edit;
+    let (_d, st) = store();
+    const S: usize = SR as usize;
+    let d = speech(30.0, 1, 7);
+    let whole = Sequence::from_samples(&st, SR, &d).unwrap();
+    let clip = |t: Trim, audio: &Sequence| {
+        let mut mix = Mix::new(SR);
+        let k = mix.add_track(TrackKind::Voice, "v").unwrap();
+        let id = mix
+            .add_clip(k, audio.clone(), "c", Some(20 * S as i64), 0, None)
+            .unwrap();
+        let c = mix.clip_mut(id).unwrap();
+        c.set_trim(t, false);
+        c.clone()
+    };
+    let paste = |s: &Sequence, from: usize, to: usize, at: usize| {
+        s.splice(at, at, s.slice(from, to).unwrap()).unwrap()
+    };
+    let xf = 240; // a cut's crossfade
+
+    // a copy pasted before the hidden end, which it also has
+    for at in [0, 10 * S] {
+        let mut c = clip(trim(0, 5 * S, None), &whole);
+        c.replace_audio(paste(&whole, 20 * S, 30 * S, at), None);
+        assert_eq!((c.trim, c.start), (trim(0, 5 * S, None), 20 * S as i64));
+    }
+    // a copy at the end, part of it hidden, and a cut in the middle
+    let longer = paste(&whole, 2 * S, 6 * S, 30 * S);
+    let mut c = clip(trim(0, S, None), &longer);
+    c.replace_audio(edit::cut(&st, &longer, 15 * S, 16 * S).unwrap(), None);
+    assert_eq!((c.trim, c.len()), (trim(0, S, None), 32 * S - xf));
+    // a cut across either edge: the clip stays where it is
+    let mut c = clip(trim(5 * S, 0, None), &whole);
+    c.replace_audio(edit::cut(&st, &whole, 3 * S, 6 * S).unwrap(), None);
+    assert_eq!(
+        (c.trim, c.start),
+        (trim(3 * S - xf, 0, None), 20 * S as i64)
+    );
+    let mut c = clip(trim(0, 5 * S, None), &whole);
+    c.replace_audio(edit::cut(&st, &whole, 24 * S, 27 * S).unwrap(), None);
+    assert_eq!(
+        (c.trim, c.start),
+        (trim(0, 3 * S - xf, None), 20 * S as i64)
+    );
+    // many cuts, as when pauses are shortened, one of them across the edge
+    let mut e = whole.clone();
+    for k in (1..29).rev() {
+        e = edit::cut(&st, &e, k * S + 100, k * S + 9100).unwrap();
+    }
+    let mut c = clip(trim(5 * S + 4000, 0, None), &whole);
+    c.replace_audio(e, None);
+    let gone = 4 * (9000 + xf) + xf; // four whole cuts before it, and it is in the fifth
+    assert_eq!(c.trim.skip, 5 * S + 100 - gone);
+    assert_eq!(c.start, 20 * S as i64);
+}
+
+#[test]
+fn a_piece_of_repeated_music_stays_the_same_on_a_voice_track() {
+    let (_d, st) = store();
+    let (mut mix, id) = one_clip(&st, &music(1.0, 110.3));
+    mix.clip_mut(id)
+        .unwrap()
+        .set_trim(trim(9000, 0, Some(130_000)), true);
+    let piece = mix.split_clip(id, 30_000).unwrap();
+    mix.split_clip(piece, 39_000).unwrap(); // where it repeats
+    let c = mix.clip_mut(piece).unwrap();
+    let t = c.trim;
+    c.set_trim(t, false);
+    assert_eq!((c.trim, c.len()), (trim(39_000, 0, None), 9000));
+}
+
+#[test]
+fn the_link_to_the_editor_survives_undoing_a_trim_but_not_a_split() {
     let (_d, st) = store();
     let (mut mix, id) = one_clip(&st, &music(1.0, 110.0));
-    let seq = |s: f64| Sequence::from_samples(&st, SR, &music(s, 220.0)).unwrap();
+    let mut h = MixHistory::default();
+    h.record(&mix);
+    mix.clip_mut(id)
+        .unwrap()
+        .set_trim(trim(9000, 0, None), true);
+    h.record(&mix);
+    mix.split_clip(id, 20_000).unwrap();
+    h.record(&mix);
+    assert!(h.undo(&mut mix)); // trimmed, not split
+    h.link_source(&mut mix, id, "ed-1");
+    let source = |mix: &mut Mix| mix.clip_mut(id).unwrap().source.clone();
+    assert!(h.undo(&mut mix)); // not trimmed
+    assert_eq!(source(&mut mix).as_deref(), Some("ed-1"));
+    assert!(h.redo(&mut mix)); // trimmed
+    assert_eq!(source(&mut mix).as_deref(), Some("ed-1"));
+    assert!(h.redo(&mut mix)); // split: a part is not what the editor has
+    assert_eq!(source(&mut mix), None);
+}
+
+#[test]
+fn opening_a_clip_does_not_touch_the_undo_steps() {
+    let (_d, st) = store();
+    let (mut mix, id) = one_clip(&st, &music(1.0, 110.0));
+    let mut h = MixHistory::default();
+    h.record(&mix);
+    let seq = Sequence::from_samples(&st, SR, &music(0.5, 220.0)).unwrap();
+    mix.add_clip(0, seq, "b", None, 0, None).unwrap();
+    h.record(&mix);
+    assert!(h.undo(&mut mix));
+    h.link_source(&mut mix, id, "ed-1");
+    h.record(&mix);
+    assert!(!h.can_undo() && h.can_redo());
+    assert!(h.redo(&mut mix));
+    assert_eq!(mix.tracks[0].clips.len(), 2);
+    assert_eq!(mix.clip_mut(id).unwrap().source.as_deref(), Some("ed-1"));
+    assert!(h.undo(&mut mix));
+    assert_eq!(mix.clip_mut(id).unwrap().source.as_deref(), Some("ed-1"));
+}
+
+#[test]
+fn an_edited_version_of_what_was_heard_takes_its_place() {
+    let (_d, st) = store();
+    let (mut mix, id) = one_clip(&st, &music(1.0, 110.0));
     let c = mix.clip_mut(id).unwrap();
-    c.set_trim(trim(1000, 2000, None), true);
-    assert_eq!(c.heard_audio().unwrap().len(), 45_000);
-    c.replace_audio(seq(1.0));
-    assert_eq!(c.trim, trim(1000, 2000, None));
-    c.replace_audio(seq(0.5));
-    assert_eq!((c.trim, c.len()), (Trim::default(), 24_000));
+    c.start = 20_000;
+    c.set_trim(trim(10_000, 5000, None), true);
+    // the editor opens a trimmed clip: it gets only the part that is heard
+    let opened = c.clone();
+    let heard = c.heard_audio().unwrap();
+    assert_eq!(heard.len(), 33_000);
+    let edited = heard.splice(8000, 9000, Vec::new()).unwrap();
+    c.replace_audio(edited.clone(), Some(&opened));
+    assert_eq!(
+        (c.trim, c.start, c.len()),
+        (Trim::default(), 20_000, 32_000)
+    );
+    // trimmed in the mix, edited further and sent again: the edges stay
+    c.set_trim(trim(1000, 0, None), true);
+    c.start = 21_000;
+    c.replace_audio(
+        edited.splice(20_000, 21_000, Vec::new()).unwrap(),
+        Some(&opened),
+    );
+    assert_eq!((c.trim, c.start), (trim(1000, 0, None), 21_000));
+    // the edges moved in the mix after it was opened, before it was sent
+    for (now, start, hidden, then) in [
+        (
+            trim(12_000, 6000, None),
+            22_000,
+            trim(2000, 1000, None),
+            22_000,
+        ),
+        (trim(4000, 0, None), 14_000, Trim::default(), 20_000),
+    ] {
+        let mut c = opened.clone();
+        c.set_trim(now, true);
+        c.start = start;
+        c.replace_audio(edited.clone(), Some(&opened));
+        assert_eq!((c.trim, c.start), (hidden, then), "{now:?}");
+    }
+    // by then it plays another part of the audio: the edited version is heard whole
+    for now in [trim(43_000, 0, None), trim(0, 38_000, None)] {
+        let mut c = opened.clone();
+        c.set_trim(now, true);
+        c.replace_audio(edited.clone(), Some(&opened));
+        assert_eq!((c.trim, c.start), (Trim::default(), 20_000), "{now:?}");
+    }
+    // a repeating clip keeps its length
+    let mut c = opened.clone();
     c.set_trim(trim(100, 0, Some(90_000)), true);
-    c.replace_audio(seq(0.4));
+    let opened = c.clone();
+    c.replace_audio(edited, Some(&opened));
     assert_eq!((c.trim, c.len()), (trim(0, 0, Some(90_000)), 90_000));
 }
 

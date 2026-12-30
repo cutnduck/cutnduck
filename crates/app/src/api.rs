@@ -6,6 +6,8 @@
 //! result is applied only if nothing changed the clip in between.
 
 use crate::lang::txt;
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -18,6 +20,7 @@ use cutnduck_engine::edit::{self, CutMap};
 use cutnduck_engine::export::{self, Format};
 use cutnduck_engine::loudness;
 use cutnduck_engine::marks::{self, Marks};
+use cutnduck_engine::mix::Clip;
 use cutnduck_engine::overview::Overview;
 use cutnduck_engine::pauses::{self, Silence};
 use cutnduck_engine::player::{BackgroundPlayer, SequenceSource, Source};
@@ -44,6 +47,14 @@ pub(crate) fn upload_dir() -> Res<PathBuf> {
     Ok(dir)
 }
 
+/// A name for what the editor holds, never used before: mixes keep these names in saved projects,
+/// so one that comes again in a later run would replace a clip that has nothing to do with it.
+pub(crate) fn new_source() -> String {
+    // every RandomState has other keys, so this is random without a library for it
+    let part = || RandomState::new().build_hasher().finish();
+    format!("ed-{:016x}{:016x}", part(), part())
+}
+
 /// An engine error as the window shows it (in the language of the program).
 pub(crate) fn e(err: cutnduck_engine::Error) -> String {
     crate::msg::local(&err)
@@ -64,6 +75,8 @@ pub(crate) struct Inner {
     pub(crate) ed_path: Option<PathBuf>,
     /// Identifies what the editor holds, so "send to mix" replaces the clip it came from.
     pub(crate) ed_source: String,
+    /// The mix clip it was opened from, as it was then: the editor got the part that was heard.
+    pub(crate) ed_opened: Option<Clip>,
     pub(crate) player: Option<BackgroundPlayer>,
     /// Who started the current playback ("ed", "mix", "fav").
     pub(crate) play_owner: String,
@@ -156,6 +169,7 @@ impl App {
                 ed_ver: 0,
                 ed_path: None,
                 ed_source: String::new(),
+                ed_opened: None,
                 player: None,
                 play_owner: String::new(),
                 mix_ver: 0,
@@ -279,6 +293,7 @@ impl App {
                 g.wsm().state.documents.clear();
                 g.ed_path = None;
                 g.ed_source.clear();
+                g.ed_opened = None;
                 g.ed_ver += 1;
                 g.wsm().changed();
                 j(self.ed_state(&g))
@@ -684,18 +699,20 @@ impl App {
         self.ed_install_from(doc, path, None)
     }
 
-    /// `source`: the mix clip it was opened from; otherwise it is new to the mix.
+    /// `from`: the mix clip it was opened from, and its source; otherwise it is new to the mix.
     pub(crate) fn ed_install_from(
         &self,
         doc: Document,
         path: Option<PathBuf>,
-        source: Option<String>,
+        from: Option<(Clip, String)>,
     ) -> Value {
         let mut g = self.lock();
         g.wsm().state.documents = vec![doc];
         g.ed_path = path;
         g.ed_ver += 1;
-        g.ed_source = source.unwrap_or_else(|| format!("doc{}", g.ed_ver));
+        let (clip, source) = from.unzip();
+        g.ed_opened = clip;
+        g.ed_source = source.unwrap_or_else(new_source);
         g.wsm().changed();
         self.ed_state(&g)
     }
