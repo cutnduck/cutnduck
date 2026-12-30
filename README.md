@@ -28,7 +28,7 @@ All of the code, the texts and these guides were written by an AI model (Claude,
 Download the newest version from [Releases](../../releases). What changed in each is in [CHANGELOG.md](CHANGELOG.md). From 0.3.0 on, the program can tell you when there is a newer one; you install it the same way, over the old one.
 
 - **Windows 11:** download the installer and run it. It is not signed, so there may be two warnings. They say that the file is new or little known, not that something harmful was found in it:
-  - **Edge** may say that the file isn't commonly downloaded, and hold it back. In the list of downloads, point at the file, open the **…** menu and choose *Keep*, then *Show more* and *Keep anyway*. You do not have to report the file as safe or send anything to Microsoft.
+  - **Edge** may say that the file isn't commonly downloaded, and hold it back. In the list of downloads, point at the file, open the **…** menu and choose *Keep*, then *Show more* and *Keep anyway* (in Polish: *Zachowaj*, then *Zachowaj mimo to*). You do not have to report the file as safe or send anything to Microsoft.
   - **Windows** may warn about an unknown publisher when you start the installer: choose *More info*, then *Run anyway*.
 
   Do this only for a file from the Releases page here. If a warning says that the file is harmful or contains a virus, do not run it, and let us know.
