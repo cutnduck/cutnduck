@@ -1,18 +1,25 @@
 # Changes
 
-## Next version
+## 0.4.0
 
 - **Fixed: a clip could be lost from a saved project.** After opening a project again, *Send to mix* could put the new recording in the place of another clip, and saving then deleted that clip's audio. Projects saved with older versions are safe with this one too.
-- A clip with trimmed edges keeps them when its edited version is sent to the mix again, and the speech stays in its place.
 - **A clearer voice editor screen:** the tools are in four boxes in the order of work (clean-up, pauses, compressor, loudness), and a button is named after what it does, with its number next to it. Playing, cutting and zooming are right above the waveform, which grows with the window; results show below it.
 - **A tidier mix screen:** the project, the tracks and the export share one line, the selected clip has its own, and playing, undo and zoom are right above the timeline.
 - **Adding a clip is easier to find:** a track without clips has a button for it in the timeline, and the one in the track's header stands out and is called *+ clip*.
 - The descriptions below the editor and the mix are now lists that open with a **Help** button at the bottom.
+- A clip with trimmed edges keeps them when its edited version is sent to the mix again, and the speech stays in its place.
 - Opening a clip in the editor no longer clears *redo* in the mix, and undoing a trim no longer makes *Send to mix* add a second copy.
 - No click where repeated music is split close to the place where it starts again.
 - Keys pressed while a clip is dragged with the mouse do nothing (*S* could double the music).
 - No more notices about new versions for those who answered *No* and then used **Check now**.
-- The README explains the warning with which Edge may hold the installer back.
+- The README explains the warning with which Edge may hold the installer back, and there is an [installation guide in Polish](https://github.com/cutnduck/cutnduck/blob/main/docs/instalacja.md).
+
+**Downloads**
+
+- **Windows 11:** `CutnDuck_0.4.0_x64-setup.exe`. The installer is not signed: Edge may hold it back (choose *Keep*, then *Keep anyway*), and Windows may warn about an unknown publisher (choose *More info*, then *Run anyway*).
+- **Linux (experimental):** `cutnduck_0.4.0_amd64.deb`, for Ubuntu 22.04, Debian 12 and newer. Install it with `sudo apt install ./cutnduck_0.4.0_amd64.deb`.
+
+Install it over the old version; projects and settings stay.
 
 ## 0.3.0
 

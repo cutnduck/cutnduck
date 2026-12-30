@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "cutnduck"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "crash-handler",
  "cutnduck-engine",
@@ -691,14 +691,14 @@ dependencies = [
 
 [[package]]
 name = "cutnduck-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cutnduck-engine",
 ]
 
 [[package]]
 name = "cutnduck-engine"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "cpal",
  "dirs",
