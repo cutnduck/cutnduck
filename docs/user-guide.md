@@ -8,7 +8,7 @@ The program has three tabs: **1 · Voice editor**, **2 · Mix with music** and *
 
 ## 1. Voice editor
 
-1. **File → Open…** and choose a recording (WAV, MP3, OGG, FLAC, M4A), or make a new one (**● Record**, described below). The original file is never changed.
+1. **Open…** and choose a recording (WAV, MP3, OGG, FLAC, M4A), or make a new one (**● Record**, described below). The original file is never changed.
 2. **Select** a part by dragging the mouse across the waveform. A click sets the cursor, Shift+click extends the selection.
 3. **Remove what you don't need:**
    - **Del** – deletes the selected part at once,
@@ -31,7 +31,7 @@ The program has three tabs: **1 · Voice editor**, **2 · Mix with music** and *
 
 **Red tips on the waveform** (in the editor and in the mix) are places louder than 0 dB: they would be distorted in an exported file. Inside the program the sound is still whole – just turn it down, e.g. with **To peak** set to −1 dBFS.
 
-Every change can be undone: **Ctrl+Z** (undo), **Ctrl+Y** (redo).
+Every change can be undone: **Ctrl+Z** (undo), **Ctrl+Y** (redo). **Help for the voice editor** (the button at the bottom) lists all the keys.
 
 ### Copying, pasting and inserting
 
@@ -90,6 +90,7 @@ If the meter shows nothing: check the channel and whether the microphone is on, 
   - **Split** (the **S** key) splits the clip at the cursor into two parts that can be moved and deleted separately; click on the time ruler to set the cursor. On a track with **loop** on, only the second part then repeats,
   - a double click opens the clip in the editor (only the part that is heard) – after your corrections, **Send to mix →** replaces it in the same place.
 - **Track buttons:** **M** mutes the track, **S** plays only this track (Ctrl+click adds more), **loop** repeats the last music clip until the end of the mix (off by default – turn it on when the song is shorter than the mix), the **⠿** handle changes the order.
+- **Help for the mix** (the button at the bottom) lists everything you can do with the mouse and the keys.
 - **Export mix** saves the finished file. The format and normalization are in the **Settings** tab.
 
 After every export (of the voice or the mix) the program can copy the file to folders you have set up, e.g. on a network drive – add them in **⇪ Copy destinations**.

@@ -19,7 +19,7 @@
   .bar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-bottom:8px; }
   .group { display:flex; gap:6px; align-items:center; padding:6px 8px; background:var(--panel); border:1px solid var(--line); border-radius:6px; flex-wrap:wrap; }
   .group b { color:var(--dim); font-weight:600; font-size:12px; text-transform:uppercase; margin-right:4px; }
-  #edit button, #edit select { font-family:inherit; }
+  #edit button, #edit select, #mix .bar button, .helpDlg button { font-family:inherit; }
   .gap { flex:1; } .set { display:flex; gap:6px; } .sep { width:1px; height:20px; margin:0 4px; background:var(--line); }
   /* a button and its setting as one: which format is exported */
   .joined { display:flex; align-items:stretch; }
@@ -180,7 +180,17 @@
   #recList { max-height:calc(100vh - 240px); overflow-y:auto; padding-right:4px; }
   .recRow { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid #2e323c; }
   .recRow .recInfo { flex:1; } .recRow .recInfo small { display:block; color:var(--dim); }
-  #pjName { font-weight:600; } #pjName.unsaved::after { content:" •"; color:var(--music, #ffb347); }
+  #pjName { font-weight:600; max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pjDot { display:none; margin-left:-2px; font-weight:600; color:var(--music, #ffb347); } #pjName.unsaved + .pjDot { display:inline; }
+  /* the selected clip has a line of its own; its buttons stay in place whatever its name is */
+  .clipBox { flex:1; min-width:0; } #kName { flex:0 1 280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--voice); }
+  .helpDlg { width:min(1000px, 94vw); max-width:none; }
+  .helpScroll { max-height:calc(100vh - 170px); overflow:auto; } /* not on the columns: they would grow sideways */
+  .helpCols { columns:2 380px; column-gap:32px; font-size:13px; line-height:1.45; }
+  .helpCols > div { break-inside:avoid; margin-bottom:14px; }
+  .helpCols h4 { margin:0 0 5px; font-size:12px; text-transform:uppercase; color:var(--dim); }
+  .helpCols ul { margin:0; padding-left:17px; } .helpCols li { margin-bottom:5px; }
+  .helpCols b.voice { color:var(--voice); } .helpCols b.music { color:var(--music); }
   .tgtRow { display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--line); }
   .tgtName { width:150px; background:#12141a; color:var(--text); border:1px solid #3a4052; border-radius:4px; padding:3px 5px; }
   .tgtPath { flex:1; color:var(--dim); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -290,7 +300,7 @@
     <span>{{ed.info.marked}} <b id="iMarks">—</b></span>
     <span id="edLoud" class="loud" role="status">—</span>
   </div>
-  <div class="help" data-html="ed.help.select ed.help.cursor ed.help.extend ed.help.play ed.help.delete ed.help.mark ed.help.cutMarked ed.help.clipboard ed.help.undo ed.help.view ed.help.whole"></div>
+  <div class="bar"><button id="edHelp">{{ed.help}}</button></div>
 </section>
 
 <!-- ============ MIXER ============ -->
@@ -308,25 +318,28 @@
   </aside>
 <div class="mixMain">
   <div class="bar">
-    <div class="group"><b>{{pj.title}}</b>
-      <span id="pjName" title="{{pj.name.tip}}">—</span>
+    <div class="group" role="group" aria-label="{{pj.title}}"><b>{{pj.title}}</b>
+      <span id="pjName" title="{{pj.name.tip}}">—</span><span class="pjDot">•</span>
       <button id="pjNew" title="{{pj.new.tip}}">{{pj.new}}</button>
       <button id="pjOpen" title="{{pj.open.tip}}">{{pj.open}}</button>
       <button id="pjSave" title="{{pj.save.tip}}">{{pj.save}}</button>
       <button id="pjSaveAs" title="{{pj.saveAs.tip}}">{{pj.saveAs}}</button>
       <span id="pjHeld" class="warn" style="display:none"></span><button id="pjTake" style="display:none" title="{{pj.take.tip}}">{{pj.take}}</button>
     </div>
-  </div>
-  <div class="bar">
-    <div class="group"><b>{{mix.tracks}}</b>
+    <div class="group" role="group" aria-label="{{mix.tracks}}"><b>{{mix.tracks}}</b>
       <button id="tAddV" title="{{mix.addVoice.tip}}">{{mix.addVoice}}</button>
       <button id="tAddM" title="{{mix.addMusic.tip}}">{{mix.addMusic}}</button>
       <span id="tCount" class="loud">2/10</span>
     </div>
-    <div class="group"><b>{{clip.title}}</b>
-      <span id="kName" style="color:var(--voice)">{{clip.none}}</span>
-      <label class="p">{{clip.start}} <input type="number" id="kPos" step="0.01" disabled> s</label>
-      <label class="p">{{clip.gain}} <input type="number" id="kGain" step="0.5" value="0" disabled> dB</label>
+    <span class="gap"></span>
+    <button id="mExport" class="primary" title="{{mix.export.tip}}">{{mix.export}}</button>
+  </div>
+  <div class="bar">
+    <div class="group clipBox" role="group" aria-label="{{clip.title}}"><b>{{clip.title}}</b>
+      <span id="kName">{{clip.none}}</span>
+      <span class="set"><label class="p">{{clip.start}} <input type="number" id="kPos" step="0.01" disabled> s</label>
+      <label class="p">{{clip.gain}} <input type="number" id="kGain" step="0.5" value="0" disabled> dB</label></span>
+      <span class="gap"></span>
       <button id="kEdit" disabled title="{{clip.edit.tip}}">{{clip.edit}}</button>
       <button id="kSplit" disabled title="{{clip.split.tip}}">{{clip.split}}</button>
       <button id="kDel" class="danger" disabled>{{clip.delete}}</button>
@@ -334,9 +347,10 @@
   </div>
   <div class="bar">
     <button id="mPlay" class="playBtn" title="{{play.tip}}">{{play}}</button>
-    <button id="mExport" class="primary" title="{{mix.export.tip}}">{{mix.export}}</button>
-    <button id="mUndo" title="{{undo.tip}}" disabled>{{undo}}</button><button id="mRedo" title="{{redo.tip}}" disabled>{{redo}}</button>
-    <button id="mzIn">＋</button><button id="mzOut">－</button><button id="mzFit">{{view.all}}</button>
+    <span class="sep"></span>
+    <span class="set"><button id="mUndo" title="{{undo.tip}}" disabled>{{undo}}</button><button id="mRedo" title="{{redo.tip}}" disabled>{{redo}}</button></span>
+    <span class="gap"></span>
+    <span class="set" role="group" aria-label="{{view}}"><button id="mzIn">＋</button><button id="mzOut">－</button><button id="mzFit">{{view.all}}</button></span>
   </div>
   <div id="mixWrap"><div id="trackHeads"></div><canvas id="mixCanvas"></canvas></div>
   <div class="info">
@@ -348,7 +362,7 @@
     <span style="color:var(--duck)">{{mix.duckLine}}</span>
   </div>
   <input type="range" id="mixScroll" min="0" max="1000" value="0">
-  <div class="help" data-html="mix.help.tracks mix.help.order mix.help.mute mix.help.solo mix.help.loop mix.help.rename mix.help.dropFile mix.help.dragClip mix.help.dragEdge mix.help.loopEdge mix.help.beforeStart mix.help.editClip mix.help.position mix.help.nudge mix.help.delete mix.help.split mix.help.undo mix.help.zoom mix.help.playAndRest"></div>
+  <div class="bar"><button id="mixHelp">{{mix.help}}</button></div>
 </div></div>
 </section>
 
@@ -448,6 +462,71 @@
   <p class="help">{{lic.intro}}</p>
   <pre id="licText"></pre>
   <div class="dlgBtns"><span style="flex:1"></span><button id="licClose" class="primary">{{close}}</button></div>
+</dialog>
+<dialog id="edHelpDlg" class="helpDlg">
+  <h3>{{ed.help}}</h3>
+  <div class="helpScroll"><div class="helpCols">
+    <div><h4>{{ed.help.h.mouse}}</h4><ul>
+      <li data-html="ed.help.select"></li>
+      <li data-html="ed.help.extend"></li>
+      <li data-html="ed.help.cursor"></li>
+      <li data-html="ed.help.view"></li>
+      <li data-html="ed.help.drop"></li>
+    </ul></div>
+    <div><h4>{{ed.help.h.tools}}</h4><ul>
+      <li data-html="ed.help.tools"></li>
+      <li data-html="ed.help.crossfade"></li>
+    </ul></div>
+    <div><h4>{{ed.help.h.keys}}</h4><ul>
+      <li data-html="ed.help.play"></li>
+      <li data-html="ed.help.record"></li>
+      <li data-html="ed.help.delete"></li>
+      <li data-html="ed.help.mark"></li>
+      <li data-html="ed.help.unmark"></li>
+      <li data-html="ed.help.cutMarked"></li>
+      <li data-html="ed.help.clipboard"></li>
+      <li data-html="ed.help.all"></li>
+      <li data-html="ed.help.none"></li>
+      <li data-html="ed.help.ends"></li>
+      <li data-html="ed.help.undo"></li>
+    </ul></div>
+  </div></div>
+  <div class="dlgBtns"><span style="flex:1"></span><button id="edHelpClose" class="primary">{{close}}</button></div>
+</dialog>
+<dialog id="mixHelpDlg" class="helpDlg">
+  <h3>{{mix.help}}</h3>
+  <div class="helpScroll"><div class="helpCols">
+    <div><h4>{{mix.help.h.tracks}}</h4><ul>
+      <li data-html="mix.help.tracks"></li>
+      <li data-html="mix.help.order"></li>
+      <li data-html="mix.help.mute"></li>
+      <li data-html="mix.help.solo"></li>
+      <li data-html="mix.help.loop"></li>
+      <li data-html="mix.help.rename"></li>
+    </ul></div>
+    <div><h4>{{mix.help.h.clips}}</h4><ul>
+      <li data-html="mix.help.send"></li>
+      <li data-html="mix.help.dropFile"></li>
+      <li data-html="mix.help.dragClip"></li>
+      <li data-html="mix.help.dragEdge"></li>
+      <li data-html="mix.help.loopEdge"></li>
+      <li data-html="mix.help.beforeStart"></li>
+      <li data-html="mix.help.editClip"></li>
+    </ul></div>
+    <div><h4>{{mix.help.h.keys}}</h4><ul>
+      <li data-html="mix.help.play"></li>
+      <li data-html="mix.help.nudge"></li>
+      <li data-html="mix.help.split"></li>
+      <li data-html="mix.help.delete"></li>
+      <li data-html="mix.help.undo"></li>
+    </ul></div>
+    <div><h4>{{mix.help.h.view}}</h4><ul>
+      <li data-html="mix.help.position"></li>
+      <li data-html="mix.help.zoom"></li>
+      <li data-html="mix.help.rest"></li>
+    </ul></div>
+  </div></div>
+  <div class="dlgBtns"><span style="flex:1"></span><button id="mixHelpClose" class="primary">{{close}}</button></div>
 </dialog>
 <div id="busy">{{processing}}</div>
 <div id="drop"></div>
@@ -1482,6 +1561,7 @@ function splitClip() {
 }
 function clipPanel() {
   const c = M.sel, sr = mixSr();
+  $('#kName').title = c ? c.name : '';
   $('#kName').textContent = c ? c.name : (allClips().length ? txt('clip.none') : txt('clip.none.empty'));
   for (const id of ['kPos', 'kGain', 'kEdit', 'kSplit', 'kDel']) $('#' + id).disabled = !c;
   if (c && document.activeElement !== $('#kPos')) $('#kPos').value = (c.start / sr).toFixed(2);
@@ -1898,6 +1978,10 @@ const fmtName = v => $('#pFmt').querySelector(`option[value="${v}"]`)?.textConte
 function exportLabel() { $('#mExport').textContent = txt('mix.exportAs', { format: fmtName($('#pFmt').value) }); }
 $('#pFmt').addEventListener('change', exportLabel);
 $('#sTgt').onclick = () => $('#tgtBtn').click();
+for (const h of ['edHelp', 'mixHelp']) {
+  $(`#${h}`).onclick = () => $(`#${h}Dlg`).showModal();
+  $(`#${h}Close`).onclick = () => $(`#${h}Dlg`).close();
+}
 $('#mExport').onclick = async () => {
   if (!allClips().length) return;
   if (anySolo() && !confirm(txt('mix.solo.ask', { tracks: M.tracks.filter(t => t.solo && !t.mute).map(t => t.name).join(', ') || txt('mix.solo.nothing') }))) return;
@@ -2494,6 +2578,7 @@ window.addEventListener('keydown', ev => {
   if (ev.target.matches?.('input[type=number], input[type=text], select, textarea')) return;
   const k = ev.key.toLowerCase(), mod = ev.ctrlKey || ev.metaKey;
   if ($('#busy').classList.contains('on')) { ev.preventDefault(); return; } // working: wait
+  if ($('.helpDlg[open]')) return; // nothing behind the help reacts
   if (M.drag) { if (k !== 'alt') ev.preventDefault(); return; } // the mouse holds a clip (Alt: no snapping)
   if ($('#rcDlg').open) { if (k === ' ') { ev.preventDefault(); rcToggle(); } else if (k === 'p' && !mod && !ev.repeat) { ev.preventDefault(); rcPause(); } return; } // the recording panel: space starts/stops, P pauses
   if (mod && k === 'a' && tab !== 'settings' && !$('dialog[open]')) { // the clip, never the page's text
@@ -2573,6 +2658,7 @@ function pjShow(p) {
 function pjMark() {
   const p = PJ.st || {}, el = $('#pjName');
   el.textContent = p.name ?? (allClips().length ? txt('pj.unnamed') : '—');
+  el.title = (p.name ? p.name + '\n' : '') + txt('pj.name.tip');
   el.classList.toggle('unsaved', !!p.name && !!M.unsaved);
 }
 // after the whole state changed (project opened, work recovered)

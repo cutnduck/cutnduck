@@ -8,7 +8,7 @@ Program ma trzy zakładki: **1 · Edycja głosu**, **2 · Miks z muzyką** i **3
 
 ## 1. Edycja głosu
 
-1. **Plik → Otwórz…** i wybierz nagranie (WAV, MP3, OGG, FLAC, M4A) albo nagraj nowe (**● Nagraj**, opis niżej). Oryginalny plik nigdy nie jest zmieniany.
+1. **Otwórz…** i wybierz nagranie (WAV, MP3, OGG, FLAC, M4A) albo nagraj nowe (**● Nagraj**, opis niżej). Oryginalny plik nigdy nie jest zmieniany.
 2. **Zaznacz** fragment, przeciągając myszą po przebiegu. Kliknięcie ustawia kursor, Shift+klik rozszerza zaznaczenie.
 3. **Usuń niepotrzebne części:**
    - **Del** – od razu usuwa zaznaczony fragment,
@@ -29,7 +29,7 @@ Program ma trzy zakładki: **1 · Edycja głosu**, **2 · Miks z muzyką** i **3
 
 **Czerwone końcówki fali** (w edytorze i w miksie) to miejsca głośniejsze niż 0 dB: w wyeksportowanym pliku byłyby zniekształcone. W programie dźwięk jest jeszcze cały – wystarczy go ściszyć, np. przyciskiem **Do szczytu** z wartością −1 dBFS.
 
-Każdą zmianę można cofnąć: **Ctrl+Z** (cofnij), **Ctrl+Y** (ponów).
+Każdą zmianę można cofnąć: **Ctrl+Z** (cofnij), **Ctrl+Y** (ponów). Listę wszystkich klawiszy pokazuje **Pomoc do edycji głosu** (przycisk na dole).
 
 ### Kopiowanie, wklejanie i wstawianie
 
@@ -88,6 +88,7 @@ Jeśli wskaźnik nic nie pokazuje: sprawdź kanał i czy mikrofon jest włączon
   - **Podziel** (klawisz **S**) dzieli klip w miejscu kursora na dwie części, które można potem przesuwać i usuwać osobno; kliknij na osi czasu, żeby ustawić kursor. Gdy ścieżka ma włączoną **pętlę**, powtarza się wtedy tylko druga część,
   - dwuklik otwiera klip w edytorze (tylko tę część, którą słychać) – po poprawkach **Wyślij do miksu →** podmienia go w tym samym miejscu.
 - **Przyciski ścieżki:** **M** wycisza ścieżkę, **S** odsłuchuje tylko ją (Ctrl+klik dodaje kolejne), **pętla** powtarza ostatni klip muzyki do końca miksu (domyślnie wyłączona – włącz ją, gdy utwór jest krótszy niż miks), uchwyt **⠿** zmienia kolejność.
+- **Pomoc do miksu** (przycisk na dole) pokazuje listę wszystkiego, co można zrobić myszą i klawiszami.
 - **Eksportuj miks** zapisuje gotowy plik. Format i normalizację ustawia się w zakładce **Ustawienia**.
 
 Po każdym eksporcie (głosu albo miksu) program może skopiować plik do ustalonych folderów, np. na dysk sieciowy – foldery dodaje się w **⇪ Miejsca kopiowania**.
