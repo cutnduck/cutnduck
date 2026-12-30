@@ -51,7 +51,16 @@
   #edit .info { row-gap:4px; }
   #edLoud { flex:0 0 100%; min-height:18px; } /* a line of its own: a message does not move the rest */
   #mixCanvas { height:300px; cursor:pointer; flex:1; min-width:0; border-radius:0 6px 6px 0; }
-  #mixWrap { display:flex; align-items:flex-start; }
+  #mixWrap { display:flex; align-items:flex-start; position:relative; }
+  /* on a track without clips: a button to add one, over the timeline (files can be dropped on it too) */
+  .laneAdd { position:absolute; left:calc(var(--lanes, 268px) + 12px); right:12px; height:80px; display:flex; align-items:center; gap:10px; pointer-events:none; color:var(--dim); font-size:12px; overflow:hidden; white-space:nowrap; }
+  .laneAdd[hidden] { display:none; }
+  .laneAdd button { pointer-events:auto; flex:none; font-family:inherit; }
+  .laneAdd span { overflow:hidden; text-overflow:ellipsis; }
+  .laneAdd button, .th .filebtn.tadd { color:var(--voice); border-color:var(--voice); background:rgba(95,211,154,.12); font-weight:600; }
+  .laneAdd button:hover, .th .filebtn.tadd:hover { background:rgba(95,211,154,.28); }
+  .laneAdd.music button, .th.music .filebtn.tadd { color:var(--music); border-color:var(--music); background:rgba(180,140,255,.12); }
+  .laneAdd.music button:hover, .th.music .filebtn.tadd:hover { background:rgba(180,140,255,.28); }
   #trackHeads { flex:0 0 268px; padding-top:21px; }
   .th { height:80px; background:var(--panel); border:1px solid var(--line); border-right:none; border-left:4px solid var(--voice); padding:5px 6px; display:flex; flex-direction:column; justify-content:center; gap:6px; font-size:12px; color:var(--dim); }
   .th.music { border-left-color:var(--music); }
@@ -1607,6 +1616,7 @@ function removeTrack(i) {
 }
 function renderHeads() { // rebuilt only when the list of tracks changes, so typing in a field keeps its focus
   const box = $('#trackHeads'); box.innerHTML = '';
+  document.querySelectorAll('.laneAdd').forEach(x => x.remove());
   M.tracks.forEach((t, i) => {
     const el = document.createElement('div'); el.className = 'th';
     el.innerHTML = `<div class="row"><span class="tgrip" title="${te('mix.t.grip.tip')}">⠿</span><input type="text" class="tname" title="${te('mix.t.name.tip')}"><button class="tsolo" title="${te('mix.t.solo.tip')}">S</button><button class="tmute" title="${te('mix.t.mute.tip')}">M</button><button class="tdel" title="${te('mix.t.del.tip')}">✕</button></div>
@@ -1633,6 +1643,10 @@ function renderHeads() { // rebuilt only when the list of tracks changes, so typ
       const r = await pick('openAudioMany').catch(e => alert(txt('error', { msg: e.message }))); if (r) addClipPaths(JSON.parse(r), i);
     });
     box.appendChild(el);
+    const add = document.createElement('div'); add.className = 'laneAdd'; add.hidden = true; add.style.top = (RULER + i * LANE) + 'px';
+    add.innerHTML = `<button title="${te('mix.t.add.tip')}">${te('mix.addClip')}</button><span></span>`;
+    add.querySelector('button').onclick = () => { M.selT = i; syncHeads(); mixDraw(); q('.tadd input').click(); };
+    $('#mixWrap').appendChild(add);
   });
   mixCv.style.height = (RULER + Math.max(1, M.tracks.length) * LANE + 2) + 'px';
   syncHeads();
@@ -1763,7 +1777,19 @@ function drawRepeats(g, c, W, top, col, x, until) {
   }
   g.stroke(); g.setLineDash([]);
 }
+// the buttons on the tracks without clips
+function laneAdds() {
+  const left = mixCv.offsetLeft + 'px', wrap = $('#mixWrap'); // the headers are as wide as their texts need
+  if (wrap.style.getPropertyValue('--lanes') !== left) wrap.style.setProperty('--lanes', left);
+  document.querySelectorAll('.laneAdd').forEach((el, i) => {
+    const t = M.tracks[i], kind = t && !t.clips.length ? t.kind : ''; // drawn often: change only what is new
+    if (el.dataset.kind === kind) return;
+    el.dataset.kind = kind; el.hidden = !kind; el.classList.toggle('music', kind === 'music');
+    el.querySelector('span').textContent = kind === 'voice' ? txt('mix.emptyVoice') : txt('mix.emptyMusic');
+  });
+}
 function mixDraw() {
+  laneAdds();
   const { g, W, H } = setupCanvas(mixCv);
   g.fillStyle = '#101217'; g.fillRect(0, 0, W, H);
   mixClampView();
@@ -1807,10 +1833,6 @@ function mixDraw() {
         const y = top + 6 + (-M.duck[b] / maxDb) * (LANE - 14); px ? g.lineTo(px, y) : g.moveTo(px, y);
       }
       g.stroke(); g.lineWidth = 1;
-    }
-    if (!t.clips.length) {
-      g.fillStyle = col.wave;
-      g.fillText(t.kind === 'voice' ? txt('mix.emptyVoice') : txt('mix.emptyMusic'), 8, mid + 4);
     }
   });
   if (!M.tracks.length) { g.fillStyle = '#8b92a1'; g.font = '15px system-ui'; g.fillText(txt('mix.empty'), 20, RULER + 40); }

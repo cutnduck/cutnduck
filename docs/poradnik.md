@@ -78,7 +78,7 @@ Jeśli wskaźnik nic nie pokazuje: sprawdź kanał i czy mikrofon jest włączon
 ## 2. Miks z muzyką
 
 - **Ścieżki:** **+ głos** dodaje ścieżkę głosu, **+ muzyka** ścieżkę muzyki (najwyżej 10). Ścieżki głosu przyciszają ścieżki muzyki; pomarańczowa linia pokazuje poziom muzyki.
-- **Dodawanie plików:** przycisk **+ plik** na ścieżce, przeciągnięcie pliku z Eksploratora na ścieżkę albo z panelu **★ Ulubione**.
+- **Dodawanie plików:** przycisk **+ klip** na ścieżce (na pustej także **+ Dodaj klip z pliku…**), przeciągnięcie pliku z Eksploratora na ścieżkę albo z panelu **★ Ulubione**.
 - **Klipy:**
   - przeciągnij w lewo/prawo, aby przesunąć, w górę/dół, aby przenieść na inną ścieżkę (Alt wyłącza przyciąganie),
   - **przeciągnij brzeg** klipu (wskaźnik zmienia się w ↔), aby go skrócić. Ukryty dźwięk zostaje w klipie, także w zapisanym projekcie, więc brzeg można z powrotem wysunąć,

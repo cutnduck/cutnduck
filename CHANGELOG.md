@@ -6,6 +6,7 @@
 - A clip with trimmed edges keeps them when its edited version is sent to the mix again, and the speech stays in its place.
 - **A clearer voice editor screen:** the tools are in four boxes in the order of work (clean-up, pauses, compressor, loudness), and a button is named after what it does, with its number next to it. Playing, cutting and zooming are right above the waveform, which grows with the window; results show below it.
 - **A tidier mix screen:** the project, the tracks and the export share one line, the selected clip has its own, and playing, undo and zoom are right above the timeline.
+- **Adding a clip is easier to find:** a track without clips has a button for it in the timeline, and the one in the track's header stands out and is called *+ clip*.
 - The descriptions below the editor and the mix are now lists that open with a **Help** button at the bottom.
 - Opening a clip in the editor no longer clears *redo* in the mix, and undoing a trim no longer makes *Send to mix* add a second copy.
 - No click where repeated music is split close to the place where it starts again.

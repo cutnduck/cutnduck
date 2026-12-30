@@ -80,7 +80,7 @@ If the meter shows nothing: check the channel and whether the microphone is on, 
 ## 2. Mix with music
 
 - **Tracks:** **+ voice** adds a voice track, **+ music** a music track (at most 10). Voice tracks turn down music tracks; the orange line shows the level of the music.
-- **Adding files:** the **+ file** button on a track, or drag a file onto a track from the file manager or from the **★ Favourites** panel.
+- **Adding files:** the **+ clip** button on a track (on an empty one also **+ Add a clip from a file…**), or drag a file onto a track from the file manager or from the **★ Favourites** panel.
 - **Clips:**
   - drag left/right to move a clip, up/down to move it to another track (Alt turns snapping off),
   - **drag the edge** of a clip (the pointer turns into ↔) to shorten it. The hidden audio stays in the clip, also in a saved project, so you can pull the edge out again,
