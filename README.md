@@ -1,5 +1,7 @@
 # Cut'n'Duck
 
+*Po polsku: [instalacja](docs/instalacja.md) · [poradnik](docs/poradnik.md)*
+
 A voice editor and mixer for radio. Record or open a voice, clean it up, cut it and even out its loudness, then mix it with music that turns itself down (*ducks*) while someone speaks.
 
 It is made for people who want a finished piece, not an audio workstation, and runs on ordinary office laptops.
@@ -25,6 +27,8 @@ All of the code, the texts and these guides were written by an AI model (Claude,
 
 ## Installing
 
+*Po polsku: [instalacja.md](docs/instalacja.md).*
+
 Download the newest version from [Releases](../../releases). What changed in each is in [CHANGELOG.md](CHANGELOG.md). From 0.3.0 on, the program can tell you when there is a newer one; you install it the same way, over the old one.
 
 - **Windows 11:** download the installer and run it. It is not signed, so there may be two warnings. They say that the file is new or little known, not that something harmful was found in it:
@@ -44,6 +48,7 @@ Transcription on the computer itself needs a processor with AVX2 (most made sinc
 
 | | English | Polish |
 |---|---|---|
+| Installing | [above](#installing) | [instalacja.md](docs/instalacja.md) |
 | Using the program | [user-guide.md](docs/user-guide.md) | [poradnik.md](docs/poradnik.md) |
 | A transcription server for the local network (optional) | [transcription-server.md](docs/transcription-server.md) | [serwer-transkrypcji.md](docs/serwer-transkrypcji.md) |
 | Building the Windows installer | [building-windows.md](docs/building-windows.md) | – |

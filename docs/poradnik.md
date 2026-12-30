@@ -2,7 +2,7 @@
 
 Cut'n'Duck służy do przygotowania głosu (wyczyszczenie, wyrównanie głośności) i zmiksowania go z muzyką, która sama się przycisza, gdy słychać głos. Działa bez internetu.
 
-*Wersja angielska: [user-guide.md](user-guide.md).*
+*Jak zainstalować program: [instalacja.md](instalacja.md). Wersja angielska poradnika: [user-guide.md](user-guide.md).*
 
 Program ma trzy zakładki: **1 · Edycja głosu**, **2 · Miks z muzyką** i **3 · Ustawienia**.
 
