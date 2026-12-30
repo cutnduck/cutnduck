@@ -15,19 +15,19 @@ Program ma trzy zakładki: **1 · Edycja głosu**, **2 · Miks z muzyką** i **3
    - **M** – oznacza fragment do usunięcia (na czerwono), **U** – zdejmuje oznaczenie,
    - **Shift+Del** – usuwa wszystkie oznaczone fragmenty naraz.
    Wygodnie jest najpierw przesłuchać całość i tylko oznaczać (M), a na koniec usunąć wszystko jednym Shift+Del.
-   - **Skróć pauzy** – każdą pauzę dłuższą niż *najdłuższa* (np. 0,5 s) skraca do tej długości, w zaznaczeniu albo w całym nagraniu. Program sam rozpoznaje ciszę także w nagraniach z szumem; końcówki słów i oddech przed kolejnym zdaniem zostają.
+   - **Skróć do** (w ramce *Pauzy*) – każdą pauzę dłuższą niż podana obok (np. 0,5 s) skraca do tej długości, w zaznaczeniu albo w całym nagraniu. Program sam rozpoznaje ciszę także w nagraniach z szumem; końcówki słów i oddech przed kolejnym zdaniem zostają.
    - **Przytnij końce** – usuwa ciszę przed pierwszym i po ostatnim słowie (zostawia 0,1 s przed i 0,25 s po).
 4. **Wyczyść nagranie** (najlepiej przed wyrównaniem głośności):
-   - **low-cut** – wycina dudnienie, wiatr, stuki w mikrofon i przydźwięk poniżej podanej częstotliwości. Głosu nie zmienia; zwykle 80 Hz, dla głosu kobiecego można 100–120 Hz. Przydaje się prawie zawsze przy nagraniach z ulicy i z telefonu.
-   - **odszumianie** – usuwa stały szum tła: ulicę, klimatyzację, buczenie, szum linii telefonicznej. Przy 100% usuwa najwięcej; mniej (np. 80%) zostawia trochę oryginału, przez co głos brzmi naturalniej. Zawsze odsłuchaj wynik – przy bardzo głośnym szumie głos może zabrzmieć „jak spod wody”; wtedy zmniejsz siłę. Szumu głośniejszego niż sam głos odszumianie nie usunie.
+   - **Low-cut** – wycina dudnienie, wiatr, stuki w mikrofon i przydźwięk poniżej podanej częstotliwości. Głosu nie zmienia; zwykle 80 Hz, dla głosu kobiecego można 100–120 Hz. Przydaje się prawie zawsze przy nagraniach z ulicy i z telefonu.
+   - **Odszum** – usuwa stały szum tła: ulicę, klimatyzację, buczenie, szum linii telefonicznej. Przy 100% usuwa najwięcej; mniej (np. 80%) zostawia trochę oryginału, przez co głos brzmi naturalniej. Zawsze odsłuchaj wynik – przy bardzo głośnym szumie głos może zabrzmieć „jak spod wody”; wtedy zmniejsz siłę. Szumu głośniejszego niż sam głos odszumianie nie usunie.
 5. **Wyrównaj głośność:**
-   - **Normalizacja** – do szczytu (dBFS) albo do głośności (LUFS), przyciskiem **Zastosuj**. **Zmierz** pokazuje głośność zaznaczenia albo całości.
-   - **Kompresor** – wyrównuje różnice między cichymi i głośnymi słowami. Ustawienia domyślne zwykle wystarczą.
+   - **Do głośności** (LUFS) albo **Do szczytu** (dBFS) – normalizacja do poziomu podanego obok przycisku. **Zmierz** pokazuje głośność zaznaczenia albo całości.
+   - **Kompresor** – wyrównuje różnice między cichymi i głośnymi słowami; włącza go **Zastosuj** w jego ramce. Ustawienia domyślne zwykle wystarczą.
    Jeśli nic nie jest zaznaczone, zmiana dotyczy całego nagrania.
 6. **Długość:** w polu **Cel** wpisz, ile ma trwać materiał (np. *40* albo *1:30*). Obok długości widać, ile jest za dużo albo ile brakuje – licząc już bez oznaczonych fragmentów, więc wystarczy oznaczać, aż pojawi się *w punkt*.
 7. **Gotowe nagranie:** **Eksportuj** zapisuje plik (format do wyboru obok), a **Wyślij do miksu →** przenosi je na ścieżkę głosu w miksie.
 
-**Czerwone końcówki fali** (w edytorze i w miksie) to miejsca głośniejsze niż 0 dB: w wyeksportowanym pliku byłyby zniekształcone. W programie dźwięk jest jeszcze cały – wystarczy go ściszyć, np. **Normalizacją** do szczytu −1 dBFS.
+**Czerwone końcówki fali** (w edytorze i w miksie) to miejsca głośniejsze niż 0 dB: w wyeksportowanym pliku byłyby zniekształcone. W programie dźwięk jest jeszcze cały – wystarczy go ściszyć, np. przyciskiem **Do szczytu** z wartością −1 dBFS.
 
 Każdą zmianę można cofnąć: **Ctrl+Z** (cofnij), **Ctrl+Y** (ponów).
 

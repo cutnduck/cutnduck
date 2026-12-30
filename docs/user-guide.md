@@ -16,20 +16,20 @@ The program has three tabs: **1 · Voice editor**, **2 · Mix with music** and *
    - **Shift+Del** – deletes all the marked parts together.
 
    A convenient way to work: listen to the whole recording and only mark (M), then delete everything with one Shift+Del.
-   - **Shorten pauses** – shortens every pause longer than *longest* (e.g. 0.5 s) to that length, in the selection or in the whole recording. The program finds the silence by itself, in noisy recordings too; the ends of words and the breath before the next sentence stay.
+   - **Shorten to** (in the *Pauses* box) – shortens every pause longer than the time next to it (e.g. 0.5 s) to that length, in the selection or in the whole recording. The program finds the silence by itself, in noisy recordings too; the ends of words and the breath before the next sentence stay.
    - **Trim ends** – removes the silence before the first and after the last word (keeps 0.1 s before and 0.25 s after).
 4. **Clean up the recording** (best done before evening out the loudness):
-   - **low-cut** – removes rumble, wind, microphone bumps and hum below the frequency you set. It does not change the voice; usually 80 Hz, for higher voices 100–120 Hz is fine. It helps with almost every recording made in the street or over the phone.
-   - **noise reduction** – removes steady background noise: street, air conditioning, buzzing, phone line hiss. 100% removes the most; less (e.g. 80%) keeps some of the original, so the voice sounds more natural. Always listen to the result – with very loud noise the voice may sound as if it were under water; then use less. It cannot remove noise that is louder than the voice itself.
+   - **Low-cut** – removes rumble, wind, microphone bumps and hum below the frequency you set. It does not change the voice; usually 80 Hz, for higher voices 100–120 Hz is fine. It helps with almost every recording made in the street or over the phone.
+   - **Reduce noise** – removes steady background noise: street, air conditioning, buzzing, phone line hiss. 100% removes the most; less (e.g. 80%) keeps some of the original, so the voice sounds more natural. Always listen to the result – with very loud noise the voice may sound as if it were under water; then use less. It cannot remove noise that is louder than the voice itself.
 5. **Even out the loudness:**
-   - **Normalization** – to a peak (dBFS) or to a loudness (LUFS), with the **Apply** button. **Measure** shows the loudness of the selection or of the whole recording.
-   - **Compressor** – evens out the difference between quiet and loud words. The default settings are usually enough.
+   - **To loudness** (LUFS) or **To peak** (dBFS) – normalization to the level next to the button. **Measure** shows the loudness of the selection or of the whole recording.
+   - **Compressor** – evens out the difference between quiet and loud words; **Apply** in its box runs it. The default settings are usually enough.
 
    If nothing is selected, the change applies to the whole recording.
 6. **Length:** in the **Target** field enter how long the piece should be (e.g. *40* or *1:30*). Next to the length you can see how much is too long or how much is missing – already without the marked parts, so just keep marking until it says *on target*.
 7. **When the recording is ready:** **Export** saves a file (choose the format next to it), and **Send to mix →** puts it on the voice track of the mix.
 
-**Red tips on the waveform** (in the editor and in the mix) are places louder than 0 dB: they would be distorted in an exported file. Inside the program the sound is still whole – just turn it down, e.g. with **Normalization** to a peak of −1 dBFS.
+**Red tips on the waveform** (in the editor and in the mix) are places louder than 0 dB: they would be distorted in an exported file. Inside the program the sound is still whole – just turn it down, e.g. with **To peak** set to −1 dBFS.
 
 Every change can be undone: **Ctrl+Z** (undo), **Ctrl+Y** (redo).
 

@@ -4,6 +4,7 @@
 
 - **Fixed: a clip could be lost from a saved project.** After opening a project again, *Send to mix* could put the new recording in the place of another clip, and saving then deleted that clip's audio. Projects saved with older versions are safe with this one too.
 - A clip with trimmed edges keeps them when its edited version is sent to the mix again, and the speech stays in its place.
+- **A clearer voice editor screen:** the tools are in four boxes in the order of work (clean-up, pauses, compressor, loudness), and a button is named after what it does, with its number next to it. Playing, cutting and zooming are right above the waveform, which grows with the window; results show below it.
 - Opening a clip in the editor no longer clears *redo* in the mix, and undoing a trim no longer makes *Send to mix* add a second copy.
 - No click where repeated music is split close to the place where it starts again.
 - Keys pressed while a clip is dragged with the mouse do nothing (*S* could double the music).
